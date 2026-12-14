@@ -45,6 +45,18 @@ object Constants {
             // instr 0 const-string v0); CertCheck literal present.
             // Verified on-device (AFTKM, Fire OS 8, armv7a).
             AppTarget("13.2.2 build 27250", isExperimental = true),
+            // APKMirror base.apk manifests parse versionName plain ("13.2.2");
+            // device/Play-delivered builds carry the "build <code>" suffix.
+            // Recognize both spellings so the same patch set applies either way.
+            AppTarget("13.2.2", isExperimental = true),
+            // 13.2.5 (29003 device / 29004 APKM): EXPERIMENTAL — the DexGuard
+            // CertCheck crash strings are encrypted/absent in this build's DEX,
+            // so the legacy string fingerprint does not resolve (verified with
+            // Morphe CLI 2.3.0 against the pulled device APK). See
+            // docs/netflix-autoskip-port-analysis.md.
+            AppTarget("13.2.5", isExperimental = true),
+            AppTarget("13.2.5 build 29003", isExperimental = true),
+            AppTarget("13.2.5 build 29004", isExperimental = true),
         )
     )
 }

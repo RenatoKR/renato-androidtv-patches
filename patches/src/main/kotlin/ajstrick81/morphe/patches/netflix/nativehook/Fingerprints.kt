@@ -34,3 +34,27 @@ object NetflixApplicationOnCreateFingerprint : Fingerprint(
     returnType = "V",
     accessFlags = listOf(AccessFlags.PUBLIC)
 )
+
+object MainActivityOnCreateFingerprint : Fingerprint(
+    definingClass = "Lcom/netflix/ninja/MainActivity;",
+    name = "onCreate",
+    parameters = listOf("Landroid/os/Bundle;"),
+    returnType = "V",
+    accessFlags = listOf(AccessFlags.PUBLIC)
+)
+
+object MainActivityOnStartFingerprint : Fingerprint(
+    definingClass = "Lcom/netflix/ninja/MainActivity;",
+    name = "onStart",
+    parameters = emptyList(),
+    returnType = "V",
+    accessFlags = listOf(AccessFlags.PUBLIC)
+)
+
+object MainActivityOnResumeFingerprint : Fingerprint(
+    definingClass = "Lcom/netflix/ninja/MainActivity;",
+    name = "onResume",
+    parameters = emptyList(),
+    returnType = "V",
+    accessFlags = listOf(AccessFlags.PUBLIC)
+)
