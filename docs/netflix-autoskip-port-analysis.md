@@ -64,3 +64,16 @@ Full sweep output: `../analysis/apks-sweep.txt`.
 
 Status codes: DEX sweep PASS (anchors absent, both TV builds) · CertCheck anchor on 13.2.5
 BLOCKED (static) · runtime JS recon NOT_RUN (needs device) · build/device test NOT_RUN.
+
+
+## Device target (2026-12-13)
+
+- **TCL C6K, Realtek SoC (RTD6748-class, G15 platform, 2026 batches).**
+- Silicon arm64-v8a, but the system userspace runs **armeabi-v7a** -> the armeabi-v7a split APK
+  and the template's armeabi-v7a frida-gadget are the correct pair; no ABI barrier for the
+  gadget route. (Verify `ro.product.cpu.abilist` on-device before the recon run; an arm64-first
+  abilist would flip the requirement to an arm64 .apkm + arm64 gadget.)
+- Runtime recon probe prepared: `experimental/netflix-autoskip-probe/` (`autoskip_probe.js` +
+  README runbook) — read-only heap scan modeled on the template's adprobe/dump_appboot/CLCS_PROBE
+  patterns, log tag `ASKIP`, bundle-region dump to the app external dir. Recon target build is
+  13.2.2 (27250) first (CertCheck anchor present); 13.2.5 remains blocked on its prerequisite.
