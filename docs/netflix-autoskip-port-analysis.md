@@ -262,3 +262,61 @@ dump appboot bundle, seam-lock skip markers; (5) implement AUTOSKIP flag kill.
   empirically test fingerprint resolution (CertCheck on 13.2.5), then write the
   RASP-disable recon patch. Bundle identity is still the template's
   (name/author/version 1.68.0) — rebrand pending before any distribution.
+
+## Emulator recon: startup neutralized to gibbonStartup (2026-12-14, commits ef2b224, bfa2cc5)
+
+Re-signed device build 29003 now boots in `netflix_a30` through providers →
+`NetflixApplication.onCreate` → `MainActivity.onCreate/onStart/onResume` →
+`serviceAttach` → `NetflixService` bind/init → `gibbonStartup` log, and stays
+alive (pid stable 80s+, splash + `-13` error dialog). Remaining blocker is
+server-side only: `CONFIG_DEVICE_NOT_PERMITTED (-13)` for the emulator device
+identity (`device *not* good to proceed`); `ro.*` props are immutable on the
+emulator so it cannot be spoofed there. On the certified TCL TV this gate is
+not expected to fire.
+
+DexGuard CG layers neutralized in `DisableCertCheckPatch` (13.2.5 fallback),
+each verified one crash at a time in the emulator:
+
+- Epilogue-crossing integrity guards: `if-*` branches from the body over the
+  final `return-void` into the tamper region (prep blocks + throw + handlers +
+  payloads after it). Neutralized by unconditional goto to the fallthrough;
+  throw left unreachable. (Application guard idx1116, MainActivity.onCreate
+  idx1798, onStart idx54/78.)
+- Divide-by-zero traps behind opaque equality guards (guard -> goto skip),
+  plus computed-divisor `div/rem` replaced by `const/16 0` (legit divisions
+  with CG-corrupted divisors, e.g. MainActivity.onCreate line1251).
+- Goto-skipped OOM trap blocks (`new-array` + `Toast.makeText` inside a block
+  an unconditional goto skips on the genuine path; guard targets block entry):
+  NetflixService.onCreate guard892, NetflixService$30 guard1079. Scoped to
+  NetflixService classes only — the same shape matched legitimate flattened
+  blocks in Application/MainActivity (NPE regression when generalized).
+- NetflixService$28 (HDMI_AUDIO_PLUG receiver) entry neutralized outright:
+  its trap block survives div/guard neutralization (Toast with null Context).
+- InitializationProvider must NOT be neutralized: its Startup initializers
+  (incl. ProcessLifecycleInitializer) are required for the process-lifecycle
+  observer that attaches NetflixService. FirebaseInitProvider stays
+  neutralized, so `GCMPushNotificationAgent.doGcmRegistration` (sole
+  FirebaseInstanceId consumer) is entry-neutralized instead.
+- New opt-in recon patch `Enable Netflix verbose log (recon)` (default OFF):
+  forces `com.netflix.mediaclient.Log` gate booleans on in `<clinit>`
+  (custom fingerprint — declarative matching does not resolve `<clinit>`),
+  making the whole startup flow visible in logcat. Essential for recon;
+  keep out of TV ship builds unless wanted.
+
+Appboot recon findings (static): bundle URL pattern
+`http://{}.appboot.netflix.com/appboot/` inside `libgibbon.so` (63.9 MB,
+extracted to scratch), but the JS is crypto-wrapped (WebCrypto DH
+`nflxDhDerive`, device-provisioned `appbootKey`) — no plaintext skip markers
+in the native lib (113 `appboot` hits, zero skip-intro/next-episode strings).
+Dump must happen in-process after Gibbon decrypts (heap scan / JSVM tap).
+Frida gadget scripts do not execute under emulator ARM translation
+(no script output via logcat/file channels), so the dump needs the real TV.
+
+Next step needs explicit user authorization (TV installs were prohibited):
+install a recon build (CertCheck + gadget loader with the dump script;
+RASP/verbose OFF on hardware) on the TCL C6K via ADB, dump appboot,
+seam-lock skip markers, then implement the `AUTOSKIP` flag kill in
+`killads.js` + resourcePatch following the `HH_ENABLED` pattern. The
+clarify prompt for this authorization timed out unanswered (2026-12-14);
+no TV modification has been made. Emulator AVDs/SDK and scratch recon
+artifacts (dex dumps, logs recon24–37) live under the Hermes scratch dir.
