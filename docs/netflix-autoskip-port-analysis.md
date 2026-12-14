@@ -249,3 +249,16 @@ Next (in order): (1) user sets PAT in ~/.gradle/gradle.properties; (2) verify sc
 build; (3) write RASP-disable recon patch + fingerprint the 13.2.5 CertCheck verifier,
 empirically resolve on PC against pulled APKs; (4) install recon build in emulator,
 dump appboot bundle, seam-lock skip markers; (5) implement AUTOSKIP flag kill.
+
+
+## Build verified (2026-12-14)
+
+- User configured a `read:packages` PAT in `~/.gradle/gradle.properties`
+  (`gpr.user`/`gpr.key`; values never recorded in repo/chat).
+- `./gradlew :patches:build` PASS -> `patches/build/libs/patches-1.68.0.mpp` (17 MB).
+  First attempt failed on a Windows file lock from the interrupted prior build;
+  `./gradlew --stop` + cleaning `patches/build` fixed it.
+- Next: download Morphe CLI, PC-patch the pulled 29003 and APKMirror 27250 APKs to
+  empirically test fingerprint resolution (CertCheck on 13.2.5), then write the
+  RASP-disable recon patch. Bundle identity is still the template's
+  (name/author/version 1.68.0) — rebrand pending before any distribution.
