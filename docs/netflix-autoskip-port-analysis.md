@@ -77,3 +77,25 @@ BLOCKED (static) · runtime JS recon NOT_RUN (needs device) · build/device test
   README runbook) — read-only heap scan modeled on the template's adprobe/dump_appboot/CLCS_PROBE
   patterns, log tag `ASKIP`, bundle-region dump to the app external dir. Recon target build is
   13.2.2 (27250) first (CertCheck anchor present); 13.2.5 remains blocked on its prerequisite.
+
+
+## Static phase 0 — zero-install recon (2026-12-13)
+
+Done without touching the TV (user constraint: proceed without installing things on the TV):
+
+- `libgibbon.so` (TV 13.2.2) printable strings (~942k): `skip`/`seek`/`segment` hits are
+  V8/GPU/DWARF/media-session noise (`MediaSourcePlayerEvent::skipped`, `NFErr_Skip`).
+  `intro`/`recap`/`credits`/`nextEpisode`/`postPlay`/`interstitial`/`cuePoint`/`playgraph`:
+  **0 real hits**. Embedded bootstrap JS only contains the loader
+  (`nrdp.gibbon.load/loadScript`, `hookAppboot`, appboot key handling).
+- Gibbon<->Java bridge (template's `gibbon2bridge-methods.txt`): rendering methods only
+  (fonts/keys/eval/sync) — no player control seam in Java.
+- Appboot host template `http://{}.appboot.netflix.com/appboot/`; real URL comes from the
+  server `boot_request`. Live test: bare GET -> 403 (milo control -> 200). Unauthenticated
+  bundle fetch: **BLOCKED**.
+- Remaining zero-install route: Phase 1 — pull the stock app's on-disk bundle cache over ADB
+  (developer-options toggle only, nothing installed). Scoped-storage may still block shell
+  reads of `Android/data`; internal cache needs root. If both fail, Phase 2 is the patched
+  recon build in `experimental/netflix-autoskip-probe/README.md`.
+- Note: any *final* Morphe patch inherently ships as a patched APK the user installs — that
+  is normal patch use, distinct from recon installs.
