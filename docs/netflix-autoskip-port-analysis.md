@@ -211,3 +211,41 @@ Caveat: appboot bundle for an arm64 emulator device profile may differ from the 
 markers are expected to carry over but recon results carry that caveat.
 Otherwise: PC-only progress (CertCheck anchor + Morphe build) and runtime recon deferred
 to an authorized TV install.
+
+
+## Emulator arm64/32-bit routes exhausted + RASP/CertCheck anatomy (2026-12-14)
+
+- **No arm64 Netflix TV bundle exists** on APKMirror (arm64-v8a variant filter: "No apps
+  found") — the TV app is armeabi-v7a-only as distributed.
+- **API30 google_apis x86_64 AVD** (`netflix_a30`, abilist includes armeabi-v7a via
+  libndk_translation): boots with `-gpu host`, Netflix 29003 installs, launch dies with the
+  **same deterministic RaspChecks SIGSEGV** in translation. Stock-app emulator recon is
+  therefore BLOCKED on x86 hosts in both translation generations (API34 tv-x86 libndk and
+  API30 google_apis libndk). SwiftShader remains the QEMU-crash culprit; `-gpu host` is the
+  known-good GPU mode for all AVDs here.
+- **RASP entry mapped (jadx of device base.apk, `analysis/jadx-29003/`)**: class
+  `Lo/onActivityPrePaused;` — `cancel()` (static, @JvmStatic) CAS-guards and starts a daemon
+  thread named `RaspChecks`; its runnable sleeps then runs 3 checks (root / emulator /
+  virtual-environment), reporting threats as `raspThreats` JSON via logblob
+  (`Lo/setThumbSize;`). A Morphe recon patch can fingerprint by the unique `RaspChecks`
+  string and neutralize the starter/check methods (return-void), letting the app survive
+  translation in the emulator long enough to dump the appboot bundle. Recon-build only;
+  shipping decision separate.
+- **CertCheck anatomy (jadx of 27250, `analysis/jadx-27250/`)**: entry static method spawns
+  a thread running `verify(ctx, "36:38:63:59:...:4E:6B")` (SHA-256
+  `36386359...682164e6b`); on mismatch it logs `CertCheck failed, crash!!!` and
+  killProcess-es after a random delay. Template fingerprint matches that runnable by string.
+- **29003 equivalent**: strings/hex gone (DexGuard encryption; jadx shows decrypt-helper
+  style), native modules carry no plain needles. Structural candidate found:
+  `Lo/LinearLayoutManager;` performs getPackageInfo(GET_SIGNING_CERTIFICATES=0x8000000) +
+  signingInfo.getSigningCertificateHistory() comparison — the likely verifier. A 13.2.5
+  fingerprint will need custom matching (method references/opcodes), not strings.
+- **Build blocker**: Morphe bundle build requires a GitHub PAT with `read:packages`
+  (template docs: `~/.gradle/gradle.properties` `gpr.user`/`gpr.key` or env). The local
+  `gh` OAuth token lacks that scope (plugin resolution failed 401-style). User must create
+  the PAT and write gradle.properties himself; token never goes in chat.
+
+Next (in order): (1) user sets PAT in ~/.gradle/gradle.properties; (2) verify scaffold
+build; (3) write RASP-disable recon patch + fingerprint the 13.2.5 CertCheck verifier,
+empirically resolve on PC against pulled APKs; (4) install recon build in emulator,
+dump appboot bundle, seam-lock skip markers; (5) implement AUTOSKIP flag kill.
