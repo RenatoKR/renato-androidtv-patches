@@ -99,3 +99,25 @@ Done without touching the TV (user constraint: proceed without installing things
   recon build in `experimental/netflix-autoskip-probe/README.md`.
 - Note: any *final* Morphe patch inherently ships as a patched APK the user installs — that
   is normal patch use, distinct from recon installs.
+
+
+## Read-only device check (2026-12-13, authorized; zero modifications)
+
+Standing user constraint: **absolutely no modifications on the TV without explicit
+authorization** (installs, settings, writes prohibited). Only read-only ADB was used
+(connect, getprop, dumpsys, pm path, ls). No files were copied out.
+
+- Device confirms: `ro.product.cpu.abi=armeabi-v7a`, abilist `armeabi-v7a,armeabi`,
+  Android 14 (SDK 34). v7a split + v7a gadget pair confirmed correct on-device.
+- Installed Netflix: `versionName=13.2.5 build 29003`, versionCode 29003, splits
+  `base.apk` + `split_config.armeabi_v7a.apk` under `/data/app/...`.
+  NOTE: the APKMirror 13.2.2/13.2.5 files parsed `versionName` plain (`13.2.2`/`13.2.5`),
+  while the device-installed build carries the `build N` suffix — resolve by reading the
+  actual device APK (pull = copy-out read, pending explicit authorization) before fixing
+  Compatibility targets. Morphe target strings must match the APK being patched.
+- `/sdcard/Android/data/` is listable by adb shell, but there is **no
+  `com.netflix.ninja` external dir** — Netflix keeps its cache in internal storage only.
+  Phase 1 (stock cache pull) is therefore **BLOCKED** without root; Phase 2 (patched recon
+  build) would be a TV modification and needs separate explicit authorization.
+- Open read-only question a pull would answer: does device build 29003 still carry the
+  CertCheck crash string (present @27250, absent @29004)?
