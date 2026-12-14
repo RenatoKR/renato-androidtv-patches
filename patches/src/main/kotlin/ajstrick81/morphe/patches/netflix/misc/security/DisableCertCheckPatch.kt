@@ -9,6 +9,11 @@ import ajstrick81.morphe.patches.netflix.nativehook.MainActivityOnCreateFingerpr
 import ajstrick81.morphe.patches.netflix.nativehook.MainActivityOnResumeFingerprint
 import ajstrick81.morphe.patches.netflix.nativehook.MainActivityOnStartFingerprint
 import ajstrick81.morphe.patches.netflix.nativehook.NetflixApplicationOnCreateFingerprint
+import ajstrick81.morphe.patches.netflix.nativehook.NetflixService28OnReceiveFingerprint
+import ajstrick81.morphe.patches.netflix.nativehook.NetflixService30OnReceiveFingerprint
+import ajstrick81.morphe.patches.netflix.nativehook.NetflixService36OnReceiveFingerprint
+import ajstrick81.morphe.patches.netflix.nativehook.NetflixServiceNotifyOnReceiveFingerprint
+import ajstrick81.morphe.patches.netflix.nativehook.NetflixServiceOnCreateFingerprint
 import ajstrick81.morphe.patches.netflix.shared.Constants
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import com.android.tools.smali.dexlib2.Opcode
@@ -76,21 +81,35 @@ val disableCertCheckPatch = bytecodePatch(
                 "const/4 v0, 0x1\nreturn v0",
             )
             // Same tripwire in the next early-init providers (Firebase, then
-            // PreAppReco / InitializationProvider — the manifest's remaining
-            // provider element (Amazon ambient) has no class in the DEX;
-            // each surfaces the CERTIFICATE_TAMPER response as a crash in
-            // its injected onCreate path, verified one at a time in the
-            // emulator).
+            // PreAppReco). InitializationProvider is deliberately NOT
+            // neutralized: its onCreate runs the androidx.startup initializers,
+            // including ProcessLifecycleInitializer — without it the process
+            // lifecycle owner never registers its callbacks, the
+            // serviceAttach lifecycle observer never fires, NetflixService is
+            // never bound and the app hangs on splash (verified in emulator
+            // recon28 with verbose Netflix logs). Its own tripwire, if any,
+            // must be neutralized inside the onCreate/initializers instead.
             listOf(
                 FirebaseProviderOnCreateFingerprint,
                 PreAppRecoProviderOnCreateFingerprint,
-                InitializationProviderOnCreateFingerprint,
             ).forEach { fingerprint ->
                 fingerprint.method.addInstructions(
                     0,
                     "const/4 v0, 0x1\nreturn v0",
                 )
             }
+            // With FirebaseInitProvider neutralized, the default FirebaseApp
+            // is never initialized; the sole FirebaseInstanceId consumer
+            // (GCM registration, run during NetflixService init) then crashes
+            // startup. Neutralize its entry (no GCM push registration).
+            GcmRegistrationFingerprint.method.addInstructions(0, "return-void")
+            // NetflixService$28 (HDMI_AUDIO_PLUG receiver) embeds a CG trap
+            // block after the div site: neutralizing the div let execution
+            // reach Toast.makeText with a corrupted null Context (NPE in
+            // emulator recon36, right at gibbonStartup). The receiver only
+            // does audio-plug housekeeping, irrelevant to startup/UI —
+            // neutralize its entry outright (documented trade-off).
+            NetflixService28OnReceiveFingerprint.method.addInstructions(0, "return-void")
             // Startup layers on 13.2.5+: DexGuard CG embeds the same integrity
             // structure in several onCreate methods along the startup path
             // (NetflixApplication, then MainActivity — observed in the
@@ -190,6 +209,64 @@ val disableCertCheckPatch = bytecodePatch(
                 method.replaceInstruction(tamperIndex + 1, "nop")
                 println("disableCertCheckPatch: neutralized tamper throw in $label at index $tamperIndex")
             }
+            // Third trap shape (NetflixService.onCreate, verified via dex
+            // dump): an unconditional goto skips a whole trap block on the
+            // genuine path; the block is entered only via an if-* guard
+            // targeting the instruction right after the goto (idx892 if-ne
+            // ->1978 entry, goto idx1026 ->continuation, huge new-array +
+            // Toast inside -> OutOfMemoryError in emulator). If every entry
+            // to such a block is an if-* guard from before the goto,
+            // neutralizing those guards (goto fallthrough) makes the block
+            // unreachable. Danger inside is required (throw, or new-array
+            // followed by Toast.makeText) so plain dead blocks are untouched.
+            fun neutralizeGotoSkippedTraps(method: MutableMethod, label: String) {
+                val insns = method.implementation!!.instructions
+                var offsetAcc = 0
+                val offsets = insns.map { val o = offsetAcc; offsetAcc += it.codeUnits; o }
+                fun branchTargetIndex(src: Int): Int? {
+                    val branch = insns[src] as? OffsetInstruction ?: return null
+                    return offsets.indexOf(offsets[src] + branch.codeOffset).takeIf { it >= 0 }
+                }
+                fun refAt(idx: Int) = (insns.getOrNull(idx) as? ReferenceInstruction)?.reference?.toString()
+                val actions = mutableListOf<Triple<Int, Int, Int>>() // guard, goto, target
+                for (g in insns.indices) {
+                    if (!insns[g].opcode.name.startsWith("goto")) continue
+                    val t = branchTargetIndex(g) ?: continue
+                    if (t < g + 10) continue
+                    var danger = false
+                    for (j in g + 1 until t) {
+                        // Only the verified OOM-trap signature counts: a
+                        // huge new-array followed by Toast.makeText. A bare
+                        // throw is NOT sufficient — legitimate CG-flattened
+                        // blocks contain handler rethrows (false positive in
+                        // NetflixApplication.onCreate guard557 -> NPE).
+                        if (insns[j].opcode.name == "new-array") {
+                            for (k in j + 1 until minOf(j + 11, t)) {
+                                if (refAt(k)?.contains("Toast;->makeText") == true) {
+                                    danger = true
+                                    break
+                                }
+                            }
+                            if (danger) break
+                        }
+                    }
+                    if (!danger) continue
+                    for (src in 0 until g) {
+                        if (insns[src].opcode.name.startsWith("if-") && branchTargetIndex(src) == g + 1) {
+                            actions += Triple(src, g, t)
+                        }
+                    }
+                }
+                for ((guardIndex, gotoIndex, targetIndex) in actions.sortedByDescending { it.first }) {
+                    method.addInstructionsWithLabels(
+                        guardIndex,
+                        "goto/16 :trap_body_$guardIndex",
+                        ExternalLabel("trap_body_$guardIndex", insns[guardIndex + 1]),
+                    )
+                    method.replaceInstruction(guardIndex + 1, "nop")
+                    println("disableCertCheckPatch: neutralized goto-skipped trap guard in $label at $guardIndex (block $gotoIndex..$targetIndex)")
+                }
+            }
             // DexGuard CG also plants divide-by-zero traps behind opaque
             // equality guards along the startup path (observed in
             // MainActivity.onCreate line 379: if-eq -> skip; else div-int by
@@ -270,6 +347,90 @@ val disableCertCheckPatch = bytecodePatch(
                     method.replaceInstruction(guardIndex + 1, "nop")
                     println("disableCertCheckPatch: neutralized div-by-zero trap in $label at guard index $guardIndex")
                 }
+                // Legitimate divisions whose divisor is a computed register
+                // (not a tracked nonzero constant) divide by a CG-corrupted
+                // value under tamper (e.g. MainActivity.onCreate line1251:
+                // 20250 / ((field & mask) * 225) -> divide by zero). Replace
+                // those with const 0 into the destination register: crash-free
+                // and neutral for the index/state computations that consume
+                // the result. Const-tracked nonzero divisors are untouched.
+                fun lastWriteConstLiteral(reg: Int, before: Int, insns: List<com.android.tools.smali.dexlib2.iface.instruction.Instruction>): Int? {
+                    for (j in before - 1 downTo maxOf(0, before - 40)) {
+                        val insn = insns[j]
+                        val opName = insn.opcode.name
+                        if ((insn is OffsetInstruction && opName.startsWith("goto")) ||
+                            opName.startsWith("return")
+                        ) {
+                            return null
+                        }
+                        if (reg in destRegisters(insn)) {
+                            return when (insn) {
+                                is NarrowLiteralInstruction -> if (opName.startsWith("const")) insn.narrowLiteral else null
+                                is WideLiteralInstruction -> if (opName.startsWith("const")) insn.wideLiteral.toInt() else null
+                                else -> null
+                            }
+                        }
+                    }
+                    return null
+                }
+                // Snapshot copy: the patcher instruction list is a live view
+                // over the builder list and shrinks/grows across
+                // replaceInstruction calls (IndexOutOfBounds on next get).
+                // Descending order keeps earlier indices valid regardless.
+                val insns2 = method.implementation!!.instructions.toList()
+                var computedDivs = 0
+                for (j in insns2.indices.reversed()) {
+                    val insn = insns2[j]
+                    val opName = insn.opcode.name
+                    if (!opName.startsWith("div-") && !opName.startsWith("rem-")) continue
+                    if ("float" in opName || "double" in opName) continue
+                    val dest = destRegisters(insn).firstOrNull() ?: continue
+                    if (insn is NarrowLiteralInstruction && "lit" in opName) {
+                        if (insn.narrowLiteral == 0) {
+                            method.replaceInstruction(j, "const/16 v$dest, 0x0")
+                            computedDivs++
+                        }
+                        continue
+                    }
+                    val divisorReg = when (insn) {
+                        is TwoRegisterInstruction -> insn.registerB
+                        is ThreeRegisterInstruction -> insn.registerC
+                        else -> continue
+                    }
+                    val lit = lastWriteConstLiteral(divisorReg, j, insns2)
+                    if (lit == null) {
+                        val replacement = if ("long" in opName) {
+                            "const-wide v$dest, 0x0"
+                        } else {
+                            "const/16 v$dest, 0x0"
+                        }
+                        method.replaceInstruction(j, replacement)
+                        computedDivs++
+                    }
+                }
+                if (computedDivs > 0) {
+                    println("disableCertCheckPatch: neutralized $computedDivs computed-divisor div/rem in $label")
+                }
+            }
+            // Goto-skipped trap sweep is scoped to NetflixService.onCreate
+            // for now: its block shape there is dump-verified (OOM trap).
+            // The same pattern matched legitimate flattened blocks in
+            // NetflixApplication/MainActivity (NPE regression), so those
+            // methods keep only the epilogue-guard + div-trap sweeps.
+            NetflixServiceOnCreateFingerprint.methodOrNull?.let { method ->
+                neutralizeGotoSkippedTraps(method, "NetflixService.onCreate")
+            }
+            NetflixService30OnReceiveFingerprint.methodOrNull?.let { method ->
+                neutralizeGotoSkippedTraps(method, "NetflixService\$30.onReceive")
+            }
+            NetflixServiceNotifyOnReceiveFingerprint.methodOrNull?.let { method ->
+                neutralizeGotoSkippedTraps(method, "NetflixService\$notify.onReceive")
+            }
+            NetflixService28OnReceiveFingerprint.methodOrNull?.let { method ->
+                neutralizeGotoSkippedTraps(method, "NetflixService\$28.onReceive")
+            }
+            NetflixService36OnReceiveFingerprint.methodOrNull?.let { method ->
+                neutralizeGotoSkippedTraps(method, "NetflixService\$36.onReceive")
             }
             neutralizeOpaqueDivTraps(
                 NetflixApplicationOnCreateFingerprint.method,
@@ -293,6 +454,26 @@ val disableCertCheckPatch = bytecodePatch(
             MainActivityOnResumeFingerprint.methodOrNull?.let { method ->
                 neutralizeOpaqueDivTraps(method, "MainActivity.onResume")
                 neutralizeTamperThrow(method, "MainActivity.onResume", required = false)
+            }
+            NetflixServiceOnCreateFingerprint.methodOrNull?.let { method ->
+                neutralizeOpaqueDivTraps(method, "NetflixService.onCreate")
+                neutralizeTamperThrow(method, "NetflixService.onCreate", required = false)
+            }
+            NetflixServiceNotifyOnReceiveFingerprint.methodOrNull?.let { method ->
+                neutralizeOpaqueDivTraps(method, "NetflixService\$notify.onReceive")
+                neutralizeTamperThrow(method, "NetflixService\$notify.onReceive", required = false)
+            }
+            NetflixService30OnReceiveFingerprint.methodOrNull?.let { method ->
+                neutralizeOpaqueDivTraps(method, "NetflixService\$30.onReceive")
+                neutralizeTamperThrow(method, "NetflixService\$30.onReceive", required = false)
+            }
+            NetflixService28OnReceiveFingerprint.methodOrNull?.let { method ->
+                neutralizeOpaqueDivTraps(method, "NetflixService\$28.onReceive")
+                neutralizeTamperThrow(method, "NetflixService\$28.onReceive", required = false)
+            }
+            NetflixService36OnReceiveFingerprint.methodOrNull?.let { method ->
+                neutralizeOpaqueDivTraps(method, "NetflixService\$36.onReceive")
+                neutralizeTamperThrow(method, "NetflixService\$36.onReceive", required = false)
             }
         }
     }

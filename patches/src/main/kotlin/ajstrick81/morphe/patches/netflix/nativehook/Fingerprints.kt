@@ -58,3 +58,43 @@ object MainActivityOnResumeFingerprint : Fingerprint(
     returnType = "V",
     accessFlags = listOf(AccessFlags.PUBLIC)
 )
+
+object NetflixServiceOnCreateFingerprint : Fingerprint(
+    definingClass = "Lcom/netflix/ninja/NetflixService;",
+    name = "onCreate",
+    parameters = emptyList(),
+    returnType = "V",
+    accessFlags = listOf(AccessFlags.PUBLIC)
+)
+
+object NetflixServiceNotifyOnReceiveFingerprint : Fingerprint(
+    definingClass = "Lcom/netflix/ninja/NetflixService\$notify;",
+    name = "onReceive",
+    parameters = listOf("Landroid/content/Context;", "Landroid/content/Intent;"),
+    returnType = "V",
+    accessFlags = listOf(AccessFlags.PUBLIC)
+)
+
+object NetflixService30OnReceiveFingerprint : Fingerprint(
+    definingClass = "Lcom/netflix/ninja/NetflixService\$30;",
+    name = "onReceive",
+    parameters = listOf("Landroid/content/Context;", "Landroid/content/Intent;"),
+    returnType = "V",
+    accessFlags = listOf(AccessFlags.PUBLIC)
+)
+
+object NetflixService28OnReceiveFingerprint : Fingerprint(
+    definingClass = "Lcom/netflix/ninja/NetflixService\$28;",
+    name = "onReceive",
+    parameters = listOf("Landroid/content/Context;", "Landroid/content/Intent;"),
+    returnType = "V",
+    accessFlags = listOf(AccessFlags.PUBLIC)
+)
+
+object NetflixService36OnReceiveFingerprint : Fingerprint(
+    definingClass = "Lcom/netflix/ninja/NetflixService\$36;",
+    name = "onReceive",
+    parameters = listOf("Landroid/content/Context;", "Landroid/content/Intent;"),
+    returnType = "V",
+    accessFlags = listOf(AccessFlags.PUBLIC)
+)

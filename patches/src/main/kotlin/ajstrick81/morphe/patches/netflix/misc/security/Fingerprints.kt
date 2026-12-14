@@ -171,6 +171,34 @@ internal object InitializationProviderOnCreateFingerprint : Fingerprint(
     accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
 )
 
+// Netflix Log gate flags (recon only): Log.<clinit> leaves INotificationSideChannel
+// (isLoggable) false and cancelAll derived from a config bit, silencing every
+// Log.d/i/v in release builds. The verbose-log recon patch flips both to true
+// right after the cancelAll sput in <clinit>.
+internal object LogClinitFingerprint : Fingerprint(
+    definingClass = "Lcom/netflix/mediaclient/Log;",
+    returnType = "V",
+    parameters = emptyList(),
+    // Declarative name/accessFlags matching does not resolve <clinit>
+    // methods in the Morphe matcher (verified: hard failure on 29003);
+    // match by name via custom predicate instead.
+    custom = { method, _ -> method.name == "<clinit>" },
+)
+
+// Sole Netflix consumer of FirebaseInstanceId (verified by jadx sweep over
+// com/netflix). With FirebaseInitProvider neutralized above, the default
+// FirebaseApp is never initialized and this crashes with
+// IllegalStateException during NetflixService init (emulator recon31) —
+// neutralizing the registration entry keeps startup alive. Trade-off: no
+// GCM push registration (irrelevant for TV playback/UI).
+internal object GcmRegistrationFingerprint : Fingerprint(
+    definingClass = "Lcom/netflix/mediaclient/service/pushnotification/GCMPushNotificationAgent;",
+    name = "doGcmRegistration",
+    parameters = emptyList(),
+    returnType = "V",
+    accessFlags = listOf(AccessFlags.PRIVATE),
+)
+
 // NOTE: the fifth manifest <provider> element (authority
 // com.amazon.tv.ambient.provider) has no android:name class in the DEX
 // (aapt2 dump shows only the authority; `com.netflix.partner.mgk` nearby is
