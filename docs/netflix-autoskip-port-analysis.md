@@ -179,3 +179,35 @@ Resume after reboot:
 
 Statuses: SDK/AVD install PASS · WHPX PASS · guest boot BLOCKED (offline, pre-reboot) ·
 Netflix install/launch NOT_RUN · probe capture NOT_RUN.
+
+
+## Emulator gates update (2026-12-14, post-reboot)
+
+Root cause of earlier boot failures: **SwiftShader** (`-gpu swiftshader_indirect`) crashes
+QEMU on this host (crashpad dumps; guest freezes ~9s kernel time). With **`-gpu host`**
+everything boots in ~1 min. WHPX itself is operational.
+
+AVDs on this PC:
+- `netflix_tv` — API36 android-tv x86_64 (crashes under swiftshader; not retested with host GPU)
+- `netflix_a34` — API34 google_apis x86_64: boots with `-gpu host`; abilist
+  `x86_64,arm64-v8a` + `libndk_translation` (arm64 translation only) -> armeabi-v7a split
+  rejected (INSTALL_FAILED_NO_MATCHING_ABIS)
+- `netflix_tv32` — API34 android-tv x86: boots with `-gpu host`; abilist
+  `x86,armeabi-v7a,armeabi` + `libndk_translation`
+
+Gate results:
+- G1 boot/acceleration: PASS (`-gpu host`; swiftshader FAIL)
+- G2 install Netflix 29003 (device-pulled APKs) on tv32: PASS
+  (`primaryCpuAbi=armeabi-v7a`, versionName `13.2.5 build 29003`)
+- G3 launch stock app: **FAIL (deterministic)** — MainActivity displays (+~0.6s),
+  `libgibbon.so` dlopens, Widevine factory initializes, then the native **RaspChecks**
+  thread SIGSEGVs inside `libndk_translation` (`DecodeInsn`/`HandleNoExec`,
+  SEGV_ACCERR, same fault addr across runs, ~0.7-1.3s after display). Tombstone written;
+  process dies back to launcher. 32-bit ARM translation cannot run Netflix's RASP probes.
+
+Next emulator option: arm64 route — existing `netflix_a34` AVD (arm64 translation) +
+an arm64-v8a Netflix TV bundle (needs one APKM download; the pulled bundle is armeabi-v7a).
+Caveat: appboot bundle for an arm64 emulator device profile may differ from the TCL's;
+markers are expected to carry over but recon results carry that caveat.
+Otherwise: PC-only progress (CertCheck anchor + Morphe build) and runtime recon deferred
+to an authorized TV install.
