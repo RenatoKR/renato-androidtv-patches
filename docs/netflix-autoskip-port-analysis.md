@@ -149,3 +149,33 @@ Consequence: targeting the user's installed 13.2.5 needs a new CertCheck anchor 
 anchor hunt around PackageManager/MessageDigest signing checks). Targeting 13.2.2
 (anchor present) would require installing that older build on the TV — a modification,
 still prohibited without explicit authorization.
+
+
+## Emulator workspace (B2 path) — installed 2026-12-13, boot pending reboot
+
+Free emulator route chosen by user (no installs on the TV). Installed on this PC
+(user-authorized): Android SDK at `%LOCALAPPDATA%\Android\Sdk` — cmdline-tools
+13114758, emulator, platform-tools r37, platforms android-36, build-tools 36.0.0,
+`system-images;android-36;android-tv;x86_64`. User env updated: `ANDROID_HOME` /
+`ANDROID_SDK_ROOT` set, PATH extended with platform-tools/emulator/cmdline-tools bin.
+AVD `netflix_tv` created (device `tv_1080p`, 4 cores, 4096 MB RAM).
+
+Boot attempts pre-reboot:
+- Emulator log confirms **WHPX operational** ("Windows Hypervisor Platform accelerator
+  is operational") — Gate G1 acceleration PASS.
+- Attempt 1 exited silently after netsim startup (exit 2816, no fatal line).
+- Attempt 2 reached `unauthorized`, then stayed `offline` in adb even after an SDK-adb
+  server restart — guest boot not completing. Emulator stopped cleanly before reboot.
+- User decision: reboot the machine to clear hypervisor/WHPX state, then resume.
+
+Resume after reboot:
+1. Launch: `%LOCALAPPDATA%\Android\Sdk\emulator\emulator.exe -avd netflix_tv -gpu swiftshader_indirect -no-audio`
+2. Poll (SDK adb): `adb -s emulator-5554 shell getprop sys.boot_completed` until `1` (~2-3 min);
+   if stuck `offline` again, check the emulator window state + process log before rebooting again.
+3. Read `ro.product.cpu.abilist` + `ro.dalvik.vm.native.bridge` (ARM translation gate G2).
+4. `adb install-multiple` the pulled device APKs (`../APKS/device-13.2.5-29003/base.apk` +
+   `split_config.armeabi_v7a.apk`), launch via Leanback, screencap (Gate G3).
+5. Recon probe build in the emulator (Gate G4) only after G2/G3 evidence.
+
+Statuses: SDK/AVD install PASS · WHPX PASS · guest boot BLOCKED (offline, pre-reboot) ·
+Netflix install/launch NOT_RUN · probe capture NOT_RUN.
