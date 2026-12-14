@@ -1,0 +1,7 @@
+{
+  "created_at": "2026-12-13T18:18:22",
+  "description": "# [1.68.0](https://github.com/ajstrick81/morphe-androidtv-patches/compare/v1.67.0...v1.68.0) (2026-12-13)\n\n\n### Features\n\n* **mediasetspain:** replace the phone patch with Mediaset Infinity España TV ([#390](https://github.com/ajstrick81/morphe-androidtv-patches/issues/390)) ([#394](https://github.com/ajstrick81/morphe-androidtv-patches/issues/394)) ([034d951](https://github.com/ajstrick81/morphe-androidtv-patches/commit/034d9510fcfa7899cbc3396ffb72372c2dadbd67)), closes [#393](https://github.com/ajstrick81/morphe-androidtv-patches/issues/393)",
+  "download_url": "https://github.com/ajstrick81/morphe-androidtv-patches/releases/download/v1.68.0/patches-1.68.0.mpp",
+  "signature_download_url": "",
+  "version": "1.68.0"
+}

@@ -1,0 +1,66 @@
+# Netflix TV AutoSkip port — analysis (milestone 0)
+
+Scaffold: this repo started as a copy of `ajstrick81/morphe-androidtv-patches`
+(template chosen for the port) under a fresh local git history.
+Source patch: `AutoSkipPatch.kt` from `k4z3x0r/kazexor-patches` (mobile Netflix,
+`com.netflix.mediaclient` 9.95.0 build 3 74836).
+Target: Netflix Android TV, `com.netflix.ninja`.
+
+## APKs analyzed (APKMirror bundles, in `../APKS/`)
+
+| Build | package | versionName (manifest) | versionCode | base DEX |
+|---|---|---|---|---|
+| Mobile control | `com.netflix.mediaclient` | `9.95.0 build 3 74836` | 74836 | 6 dex, 54 MB |
+| TV | `com.netflix.ninja` | `13.2.2` | 27250 | 2 dex, 11 MB |
+| TV (newest) | `com.netflix.ninja` | `13.2.5` | 29004 | 2 dex, 14 MB |
+
+Full sweep output: `../analysis/apks-sweep.txt`.
+
+## Findings
+
+1. **Mobile anchors absent on TV (confirmed, both TV builds).**
+   `skipCreditsButtonTestTag`, `NextEpisodeButtonTestTag`, `WatchCreditsButtonTestTag`,
+   and the whole skip-intro/recap/next-episode vocabulary: **0 hits** in TV DEX string pools.
+   TV `[skip]` strings are media-session/logic noise (`ACTION_SKIP_TO_NEXT`, `decoderSkipped`, ...);
+   TV `PlayNext` = home-row manager, unrelated. No `androidx.compose` in TV DEX.
+   Mobile control has all anchors (testTags 1x each, `postplay` x353).
+   => A bytecode copy of `AutoSkipPatch.kt` cannot work on TV. The TV player UI is the
+   downloaded appboot JS bundle (Gibbon/Hermes in `libgibbon.so` ~64 MB); no JS/HBC ships in the APK.
+
+2. **Application anchor unchanged on TV:** `.NetflixApplication`
+   (`Lcom/netflix/ninja/NetflixApplication;`), `extractNativeLibs=false`, `requiredSplitTypes=base__abi`.
+
+3. **versionName is plain on TV** (`13.2.5` / `13.2.2`, no `build N` suffix), unlike the
+   template's `Constants.kt` targets (`13.2.2 build 27250`). New bundle targets must use the
+   plain manifest versionNames (re-verify Morphe matching at build time).
+
+4. **Anti-tamper prerequisite differs per version (blocker on newest):**
+   - 13.2.2: `CertCheck failed, crash!!!` + DexGuard strings present -> template
+     `DisableCertCheckPatch` fingerprint resolves.
+   - 13.2.5: all DexGuard/CertCheck/tampering strings absent from DEX (native hit is
+     BoringSSL `StrictCertCheck.mode`, unrelated). Template fingerprint will **not** resolve;
+     the check may be string-encrypted or relocated. Needs runtime recon (logcat of a
+     re-signed build) before 13.2.5 can be targeted safely.
+   - Mobile/kazexor bypass is unrelated (native shim + manifest descriptor resolution).
+
+5. **Native/assets (TV):** base assets are only PublicSuffixDatabase, baseline profiles and
+   `assets/nrd/<abi>/26.2/{info,libraries}` (libs: `libgibbon.so`, `libnetflix.so`, `libc++_shared.so`).
+   Split `config.armeabi_v7a` ships `libgibbon.so` (~64 MB, main runtime), bootstrap `libnetflix.so`
+   (~2 MB), rotating obfuscated lib (`libcd10.so` @27250 / `libc856.so` @29004).
+   No skip-vocab plain strings in native either (ci sweep = 0).
+
+## Verdict / route
+
+- **Port concept: feasible. Port file: no.** Reimplement AutoSkip on TV in the gadget script
+  (`killads.js` pattern): heap-scan appboot JS for segment/CTA markers, gated by a default-OFF
+  flag flipped by a `resourcePatch` (household-suppression pattern), `dependsOn` the cert-check
+  prerequisite + gadget bundle/load patches.
+- **Next recon (runtime, needs a real TV/Fire TV device):** dump/probe the live appboot Hermes
+  heap for skip-intro/recap/next-episode markers and the CTA dispatch (existing probes:
+  `experimental/netflix-native-adstrip/frida/dump_appboot.js`, `CLCS_PROBE` pattern in `killads.js`).
+- **Version strategy:** scaffold targets `13.2.2` (prerequisite anchor verified) now; add
+  `13.2.5` only after the CertCheck anchor question is resolved on device. Template gadget is
+  `armeabi-v7a` only — an arm64 device needs an arm64 gadget binary.
+
+Status codes: DEX sweep PASS (anchors absent, both TV builds) · CertCheck anchor on 13.2.5
+BLOCKED (static) · runtime JS recon NOT_RUN (needs device) · build/device test NOT_RUN.
