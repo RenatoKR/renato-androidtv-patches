@@ -121,3 +121,31 @@ authorization** (installs, settings, writes prohibited). Only read-only ADB was 
   build) would be a TV modification and needs separate explicit authorization.
 - Open read-only question a pull would answer: does device build 29003 still carry the
   CertCheck crash string (present @27250, absent @29004)?
+
+
+## Device build 13.2.5-29003 pulled (authorized copy-out read, 2026-12-13)
+
+User authorized an adb pull (copy to PC only; TV unmodified). Pulled to
+`../APKS/device-13.2.5-29003/` (`base.apk` sha256 `3318b4bd8bf7ee88...`,
+`split_config.armeabi_v7a.apk` sha256 `6f1fdd1fc952f5b5...`):
+
+- `versionName` in the device APK manifest is **`13.2.5 build 29003`** (utf-16 string
+  present verbatim) — matches dumpsys and the template's `build N` target style. The
+  APKMirror 13.2.2/13.2.5 bundles parsed plain (`13.2.2`/`13.2.5`): Morphe targets must
+  match the APK actually being patched, so verify per-source with `morphe validate`
+  at build time (open item, NOT_RUN).
+- CertCheck/DexGuard/tamper strings: **all absent** from the 29003 DEX (same as 29004;
+  present in 27250). The prerequisite anchor vanished between 27250 and 29003, i.e. on
+  the exact version installed on the user's TV. Template `DisableCertCheckPatch`
+  fingerprint will not resolve on 13.2.5-by-29003/29004 (static verdict; PC-side Morphe
+  patch attempt is the empirical confirmation, still to run).
+- Device split libs: `libgibbon.so` 63.9 MB, `libnetflix.so` 2.0 MB, `libc++_shared.so`,
+  `libb254.so` (rotating obfuscated name again), `libbugsnag-root-detection.so`, plus
+  Play-delivery stamp (`stamp-cert-sha256`, BNDLTOOL signatures).
+- TestTags/skip vocab: still absent (unchanged verdict).
+
+Consequence: targeting the user's installed 13.2.5 needs a new CertCheck anchor for
+13.2.5 (PC-side work: Morphe build/patch attempt against the pulled APKs + DEX-diff
+anchor hunt around PackageManager/MessageDigest signing checks). Targeting 13.2.2
+(anchor present) would require installing that older build on the TV — a modification,
+still prohibited without explicit authorization.
