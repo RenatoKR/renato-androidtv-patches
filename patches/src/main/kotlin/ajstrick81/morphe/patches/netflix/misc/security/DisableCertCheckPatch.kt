@@ -697,6 +697,30 @@ val disableCertCheckPatch = bytecodePatch(
                     }
                 }
             }
+            // Same trap family in the app's other BroadcastReceivers
+            // (BootCompleteReceiver NPE at dex354 on emulator boot broadcast,
+            // DETB/Debug/PreAppInit receivers seen in bulk dumps): sweep
+            // every com.netflix.ninja.*Receiver onReceive entry.
+            val namedReceiverTargets = mutableListOf<String>()
+            classDefForEach { classDef ->
+                val t = classDef.type
+                if (t.startsWith("Lcom/netflix/ninja/") && t.endsWith("Receiver;")) {
+                    namedReceiverTargets += t
+                }
+            }
+            namedReceiverTargets.forEach { type ->
+                mutableClassDefBy(type).methods.forEach { method ->
+                    if (method.name == "onReceive" && method.returnType == "V" &&
+                        method.parameterTypes == listOf(
+                            "Landroid/content/Context;",
+                            "Landroid/content/Intent;",
+                        )
+                    ) {
+                        method.addInstructions(0, "return-void")
+                        println("disableCertCheckPatch: neutralized $type->onReceive entry (named receiver sweep)")
+                    }
+                }
+            }
             // Bulk sweep over every implemented method of the app's own
             // classes (com.netflix.ninja.*). Under the side-by-side renamed
             // package (com.netflix.ninjz, required on the TCL TV because the
