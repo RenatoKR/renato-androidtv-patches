@@ -16,10 +16,14 @@ import ajstrick81.morphe.patches.netflix.nativehook.NetflixServiceNotifyOnReceiv
 import ajstrick81.morphe.patches.netflix.nativehook.NetflixServiceOnCreateFingerprint
 import ajstrick81.morphe.patches.netflix.shared.Constants
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
+import ajstrick81.morphe.patches.netflix.nativehook.BugsnagPerformCreateFingerprint
+import ajstrick81.morphe.patches.netflix.nativehook.HdmiPluggedReceiverFingerprint
+import ajstrick81.morphe.patches.netflix.nativehook.NetflixServiceGibbonStartupFingerprint
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.NarrowLiteralInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.OffsetInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ThreeRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
@@ -177,6 +181,13 @@ val disableCertCheckPatch = bytecodePatch(
                 val lastReturnIndex = insns.indices.lastOrNull { idx ->
                     idx < tamperIndex && insns[idx].opcode == Opcode.RETURN_VOID
                 }
+                // NOTE: an earlier multi-return variant (any return-void
+                // crossed) over-neutralized in Application.onCreate (guard3,
+                // forcing full re-init) and MainActivity.onCreate (2202/
+                // 2220, skipping listener init -> onStart dispatcher NPE).
+                // Last-return criterion is the verified tvrecon7 baseline;
+                // the NetflixService.onCreate:1609 early-return trap is
+                // handled by neutralizeEpilogueCrossingThrowGuards instead.
                 val guards = if (lastReturnIndex != null) {
                     insns.indices.filter { src ->
                         src < lastReturnIndex && insns[src].opcode.name.startsWith("if-") &&
@@ -197,6 +208,15 @@ val disableCertCheckPatch = bytecodePatch(
                     println("disableCertCheckPatch: neutralized ${guards.size} guard(s) in $label at $guards (fallthrough to body)")
                     return
                 }
+                if (!required) {
+                    // No epilogue-crossing guard found. The legacy fallback
+                    // (goto from the throw back to the epilogue return) is
+                    // NOT applied on optional passes: on re-runs over
+                    // already-neutralized methods it would insert a dead
+                    // goto-from-throw that still has to pass verification.
+                    println("disableCertCheckPatch: no epilogue-crossing guards in $label, skipped")
+                    return
+                }
                 val continuationIndex = lastReturnIndex ?: throw IllegalStateException(
                     "disableCertCheckPatch: no epilogue return-void before tamper throw in $label",
                 )
@@ -208,6 +228,46 @@ val disableCertCheckPatch = bytecodePatch(
                 )
                 method.replaceInstruction(tamperIndex + 1, "nop")
                 println("disableCertCheckPatch: neutralized tamper throw in $label at index $tamperIndex")
+            }
+            // Epilogue-crossing throw guards without the RuntimeException
+            // (String) anchor (NetflixService.onCreate dex1609, dump-
+            // verified): an if-* guard crosses an early genuine return
+            // into a block that rethrows within a few instructions (aget /
+            // array-length on a corrupted null array under the renamed
+            // package, then throw). Neutralize the guard (goto fallthrough)
+            // so the genuine return executes. Return-type agnostic.
+            fun neutralizeEpilogueCrossingThrowGuards(method: MutableMethod, label: String) {
+                val insns = method.implementation!!.instructions
+                var offsetAcc = 0
+                val offsets = insns.map { val o = offsetAcc; offsetAcc += it.codeUnits; o }
+                fun branchTargetIndex(src: Int): Int? {
+                    val branch = insns[src] as? OffsetInstruction ?: return null
+                    return offsets.indexOf(offsets[src] + branch.codeOffset).takeIf { it >= 0 }
+                }
+                val returns = insns.indices.filter { insns[it].opcode.name.startsWith("return") }
+                val actions = mutableListOf<Int>()
+                for (src in insns.indices) {
+                    if (!insns[src].opcode.name.startsWith("if-")) continue
+                    val t = branchTargetIndex(src) ?: continue
+                    if (t <= src) continue
+                    if (returns.none { r -> src < r && r < t }) continue
+                    val end = returns.firstOrNull { it > t } ?: insns.size
+                    val windowEnd = minOf(t + 30, end)
+                    if ((t until windowEnd).any { insns[it].opcode == Opcode.THROW }) {
+                        actions += src
+                    }
+                }
+                for (guardIndex in actions.sortedDescending()) {
+                    method.addInstructionsWithLabels(
+                        guardIndex,
+                        "goto/16 :epi_guard_$guardIndex",
+                        ExternalLabel("epi_guard_$guardIndex", insns[guardIndex + 1]),
+                    )
+                    method.replaceInstruction(guardIndex + 1, "nop")
+                }
+                if (actions.isNotEmpty()) {
+                    println("disableCertCheckPatch: neutralized ${actions.size} epilogue-crossing throw guard(s) in $label at $actions")
+                }
             }
             // Third trap shape (NetflixService.onCreate, verified via dex
             // dump): an unconditional goto skips a whole trap block on the
@@ -235,12 +295,18 @@ val disableCertCheckPatch = bytecodePatch(
                     if (t < g + 10) continue
                     var danger = false
                     for (j in g + 1 until t) {
-                        // Only the verified OOM-trap signature counts: a
-                        // huge new-array followed by Toast.makeText. A bare
-                        // throw is NOT sufficient — legitimate CG-flattened
-                        // blocks contain handler rethrows (false positive in
-                        // NetflixApplication.onCreate guard557 -> NPE).
-                        if (insns[j].opcode.name == "new-array") {
+                        // Verified trap signatures, both Toast-terminated:
+                        //  - new-array (huge allocation) then Toast.makeText
+                        //    (NetflixService.onCreate OOM block);
+                        //  - div/rem then Toast.makeText (Bugsnag
+                        //    performCreate under renamed package: rem/div by
+                        //    package-hash-derived divisor, then Toast with
+                        //    corrupted Context). A bare throw is NOT used:
+                        //    legitimate flattened blocks contain rethrows.
+                        val opName = insns[j].opcode.name
+                        val isDiv = (opName.startsWith("div-") || opName.startsWith("rem-")) &&
+                            "float" !in opName && "double" !in opName
+                        if (opName == "new-array" || isDiv) {
                             for (k in j + 1 until minOf(j + 11, t)) {
                                 if (refAt(k)?.contains("Toast;->makeText") == true) {
                                     danger = true
@@ -335,7 +401,25 @@ val disableCertCheckPatch = bytecodePatch(
                     val targetOffset = offsets[i] + offsetInsn.codeOffset
                     val targetIndex = offsets.indexOf(targetOffset)
                     if (targetIndex <= i || targetIndex > i + 30) continue
-                    val trapAt = (i + 1 until targetIndex).firstOrNull { j -> divisorIsZero(insns[j], j) }
+                    val trapAt = (i + 1 until targetIndex).firstOrNull { j ->
+                        if (divisorIsZero(insns[j], j)) {
+                            true
+                        } else {
+                            // Toast-after-div trap signature (Bugsnag
+                            // performCreate under renamed package): computed
+                            // divisor zeroed by package-hash seed, then
+                            // Toast.makeText with corrupted Context. The
+                            // computed-div pass alone only advances execution
+                            // into the Toast NPE, so the guard must be cut.
+                            val jOp = insns[j].opcode.name
+                            (jOp.startsWith("div-") || jOp.startsWith("rem-")) &&
+                                "float" !in jOp && "double" !in jOp &&
+                                (j + 1 until minOf(j + 11, targetIndex)).any { k ->
+                                    (insns[k] as? ReferenceInstruction)?.reference?.toString()
+                                        ?.contains("Toast;->makeText") == true
+                                }
+                        }
+                    }
                     if (trapAt != null) traps += i to targetIndex
                 }
                 for ((guardIndex, targetIndex) in traps.sortedByDescending { it.first }) {
@@ -377,6 +461,12 @@ val disableCertCheckPatch = bytecodePatch(
                 // over the builder list and shrinks/grows across
                 // replaceInstruction calls (IndexOutOfBounds on next get).
                 // Descending order keeps earlier indices valid regardless.
+                // RE-ENABLED with bulk disabled: this pass is only reached
+                // for the dump-verified explicit methods (MainActivity
+                // onCreate:1249 bare computed divisor crashes without it —
+                // tvrecon12). The tvrecon10 attachBaseContext corruption
+                // came from the BULK sweep hitting non-verified methods,
+                // which is now off.
                 val insns2 = method.implementation!!.instructions.toList()
                 var computedDivs = 0
                 for (j in insns2.indices.reversed()) {
@@ -412,11 +502,25 @@ val disableCertCheckPatch = bytecodePatch(
                     println("disableCertCheckPatch: neutralized $computedDivs computed-divisor div/rem in $label")
                 }
             }
-            // Goto-skipped trap sweep is scoped to NetflixService.onCreate
-            // for now: its block shape there is dump-verified (OOM trap).
-            // The same pattern matched legitimate flattened blocks in
-            // NetflixApplication/MainActivity (NPE regression), so those
-            // methods keep only the epilogue-guard + div-trap sweeps.
+            // Goto-skipped trap sweep: applied to the startup methods whose
+            // trap blocks are dump-verified (NetflixService family, Bugsnag
+            // performCreate, Application.onCreate trap at dex line635, and
+            // MainActivity lifecycle methods). Danger requires a
+            // Toast-terminated div/new-array (throw-only blocks are legit
+            // flattened code — see guard557 false positive history).
+            neutralizeGotoSkippedTraps(
+                NetflixApplicationOnCreateFingerprint.method,
+                "NetflixApplication.onCreate",
+            )
+            MainActivityOnCreateFingerprint.methodOrNull?.let { method ->
+                neutralizeGotoSkippedTraps(method, "MainActivity.onCreate")
+            }
+            MainActivityOnStartFingerprint.methodOrNull?.let { method ->
+                neutralizeGotoSkippedTraps(method, "MainActivity.onStart")
+            }
+            MainActivityOnResumeFingerprint.methodOrNull?.let { method ->
+                neutralizeGotoSkippedTraps(method, "MainActivity.onResume")
+            }
             NetflixServiceOnCreateFingerprint.methodOrNull?.let { method ->
                 neutralizeGotoSkippedTraps(method, "NetflixService.onCreate")
             }
@@ -431,6 +535,9 @@ val disableCertCheckPatch = bytecodePatch(
             }
             NetflixService36OnReceiveFingerprint.methodOrNull?.let { method ->
                 neutralizeGotoSkippedTraps(method, "NetflixService\$36.onReceive")
+            }
+            BugsnagPerformCreateFingerprint.methodOrNull?.let { method ->
+                neutralizeGotoSkippedTraps(method, "BugsnagPerformCreate")
             }
             neutralizeOpaqueDivTraps(
                 NetflixApplicationOnCreateFingerprint.method,
@@ -458,6 +565,7 @@ val disableCertCheckPatch = bytecodePatch(
             NetflixServiceOnCreateFingerprint.methodOrNull?.let { method ->
                 neutralizeOpaqueDivTraps(method, "NetflixService.onCreate")
                 neutralizeTamperThrow(method, "NetflixService.onCreate", required = false)
+                neutralizeEpilogueCrossingThrowGuards(method, "NetflixService.onCreate")
             }
             NetflixServiceNotifyOnReceiveFingerprint.methodOrNull?.let { method ->
                 neutralizeOpaqueDivTraps(method, "NetflixService\$notify.onReceive")
@@ -475,6 +583,122 @@ val disableCertCheckPatch = bytecodePatch(
                 neutralizeOpaqueDivTraps(method, "NetflixService\$36.onReceive")
                 neutralizeTamperThrow(method, "NetflixService\$36.onReceive", required = false)
             }
+            BugsnagPerformCreateFingerprint.methodOrNull?.let { method ->
+                neutralizeOpaqueDivTraps(method, "BugsnagPerformCreate")
+            }
+            HdmiPluggedReceiverFingerprint.methodOrNull?.let { method ->
+                method.addInstructions(0, "return-void")
+                println("disableCertCheckPatch: neutralized HdmiPluggedStateReceiver.onReceive entry")
+            }
+            // Coalesce null args of nativeGibbonStartup (invoke/range
+            // registers start+1..start+4 = surface/saveDir/dataDir/CG-cancel
+            // result) so the JNI entry cannot abort on GetObjectClass(null)
+            // under the renamed package. Sequential ExternalLabel blocks
+            // inserted back-to-front (v4, v3, v2) — each taken branch lands
+            // on the next check; a null Surface aborts the startup call via
+            // an entry return-void guard (better than SIGABRT). An earlier
+            // internal-labels multi-coalesce broke ART verification.
+            NetflixServiceGibbonStartupFingerprint.methodOrNull?.let { method ->
+                val insns = method.implementation!!.instructions
+                val invokeIndex = insns.indices.firstOrNull { i ->
+                    (insns[i] as? ReferenceInstruction)?.reference?.toString()
+                        ?.contains("nativeGibbonStartup") == true
+                }
+                if (invokeIndex != null) {
+                    val start = (insns[invokeIndex] as? RegisterRangeInstruction)?.startRegister ?: 0
+                    // Surface param register: method registerCount - paramCount
+                    // (this, Surface, StartupParameters, boolean, int = 5).
+                    val surfaceReg = method.implementation!!.registerCount - 4
+                    method.addInstructionsWithLabels(
+                        invokeIndex,
+                        """
+                        if-eqz v${start + 4}, :gibbon_s3_ok
+                        const-string v${start + 4}, ""
+                        """.trimIndent(),
+                        ExternalLabel("gibbon_s3_ok", insns[invokeIndex]),
+                    )
+                    method.addInstructionsWithLabels(
+                        invokeIndex,
+                        """
+                        if-eqz v${start + 3}, :gibbon_s2_ok
+                        const-string v${start + 3}, ""
+                        """.trimIndent(),
+                        ExternalLabel("gibbon_s2_ok", insns[invokeIndex]),
+                    )
+                    method.addInstructionsWithLabels(
+                        invokeIndex,
+                        """
+                        if-eqz v${start + 2}, :gibbon_s1_ok
+                        const-string v${start + 2}, ""
+                        """.trimIndent(),
+                        ExternalLabel("gibbon_s1_ok", insns[invokeIndex]),
+                    )
+                    method.addInstructionsWithLabels(
+                        0,
+                        """
+                        if-eqz v$surfaceReg, :gibbon_has_surface
+                        return-void
+                        """.trimIndent(),
+                        ExternalLabel("gibbon_has_surface", insns[0]),
+                    )
+                    println("disableCertCheckPatch: coalesced null nativeGibbonStartup args + surface guard in NetflixService.cancel at $invokeIndex (rangeStart=$start surfaceReg=$surfaceReg)")
+                }
+            }
+            // Bulk sweep over every implemented method of the app's own
+            // classes (com.netflix.ninja.*). Under the side-by-side renamed
+            // package (com.netflix.ninjz, required on the TCL TV because the
+            // /product stub signer blocks com.netflix.ninja updates), every
+            // CG integrity site whose seed derives from the package name
+            // (length/hashCode/char) misfires at a different layer — the
+            // explicit per-method calls above fixed Application/MainActivity/
+            // NetflixService startup sites one crash at a time. The bulk
+            // pass applies the same dump-verified danger criteria (Toast-
+            // terminated goto-skipped blocks, div-by-zero traps, epilogue-
+            // crossing tamper guards) to all remaining startup-path methods
+            // in one build. Explicit calls above run first; sweeps are
+            // idempotent on already-neutralized methods. Collect-first
+            // pattern (BlockAnalyticsPatch): mutableClassDefBy swaps the
+            // class map entry, which must not happen mid-iteration.
+            val bulkTargets = mutableListOf<String>()
+            classDefForEach { classDef ->
+                if (classDef.type.startsWith("Lcom/netflix/ninja/")) {
+                    bulkTargets += classDef.type
+                }
+            }
+            var bulkMethods = 0
+            val explicitLabels = setOf(
+                "Lcom/netflix/ninja/NetflixApplication;->onCreate",
+                "Lcom/netflix/ninja/MainActivity;->onCreate",
+                "Lcom/netflix/ninja/MainActivity;->onStart",
+                "Lcom/netflix/ninja/MainActivity;->onResume",
+                "Lcom/netflix/ninja/NetflixService;->onCreate",
+                "Lcom/netflix/ninja/NetflixService\$notify;->onReceive",
+                "Lcom/netflix/ninja/NetflixService\$30;->onReceive",
+                "Lcom/netflix/ninja/NetflixService\$28;->onReceive",
+                "Lcom/netflix/ninja/NetflixService\$36;->onReceive",
+            )
+            // DISABLED (tvrecon11 regression): bulk guard neutralizations
+            // broke ART verification in flattened dispatcher methods
+            // (MainActivity VerifyError: register type conflicts at merges
+            // whose predecessor set changed) and the computed-div pass
+            // corrupted decryption seeds (attachBaseContext). Only the
+            // dump-verified explicit methods above are swept; new crash
+            // sites get targeted, dump-verified fixes.
+            bulkTargets.filter { false }.forEach { type ->
+                mutableClassDefBy(type).methods.forEach { method ->
+                    if (method.implementation == null) return@forEach
+                    val label = "$type->${method.name}"
+                    if (label in explicitLabels) return@forEach
+                    bulkMethods++
+                    neutralizeGotoSkippedTraps(method, label)
+                    neutralizeOpaqueDivTraps(method, label)
+                    if (method.returnType == "V") {
+                        neutralizeTamperThrow(method, label, required = false)
+                    }
+                    neutralizeEpilogueCrossingThrowGuards(method, label)
+                }
+            }
+            println("disableCertCheckPatch: bulk-swept $bulkMethods methods in ${bulkTargets.size} com.netflix.ninja.* classes")
         }
     }
 }

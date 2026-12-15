@@ -98,3 +98,50 @@ object NetflixService36OnReceiveFingerprint : Fingerprint(
     returnType = "V",
     accessFlags = listOf(AccessFlags.PUBLIC)
 )
+
+// Bugsnag Client init helper (obfuscated o/performCreate): its rem-int site
+// divides by a package-name-hash-derived register — zero under the renamed
+// side-by-side package (com.netflix.ninjz) on the TCL TV (emulator recon
+// with the original package name never hit it). Div-sweep only (non-void
+// return; the throw helper's epilogue logic assumes RETURN_VOID).
+object BugsnagPerformCreateFingerprint : Fingerprint(
+    definingClass = "Lo/performCreate;",
+    name = "INotificationSideChannelDefault",
+    parameters = emptyList(),
+    returnType = "Lo/setExitTransition;",
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL)
+)
+
+// HDMI plugged-state broadcast receiver (mediaclient/JPlayer): its
+// CG-flattened onReceive dereferences invoke-chain results that are null
+// under the renamed package (NPE at dex line281 on the sticky
+// HDMI_PLUGGED broadcast, TV recon 2026-12-15). HDMI state tracking is
+// irrelevant to playback recon; neutralize the entry.
+object HdmiPluggedReceiverFingerprint : Fingerprint(
+    definingClass = "Lcom/netflix/mediaclient/media/JPlayer/HdmiPluggedStateReceiver;",
+    name = "onReceive",
+    parameters = listOf("Landroid/content/Context;", "Landroid/content/Intent;"),
+    returnType = "V",
+    accessFlags = listOf(AccessFlags.PUBLIC)
+)
+
+// NetflixService gibbon startup dispatcher (private cancel(Surface,
+// StartupParameters, boolean, int)): builds nativeGibbonStartup args via
+// invoke/range v0..v7; the 4th arg (v4) is the result of the CG
+// SavedStateHandleController.cancel(String) invoke-chain on the
+// MediaBrowserCompatMediaBrowserImplApi212 field — null under the renamed
+// package, aborting in JNI GetObjectClass (TV recon, ~5.5s after launch,
+// after full service attach). Registers are read from the range invoke at
+// patch time; null String args are coalesced to "".
+object NetflixServiceGibbonStartupFingerprint : Fingerprint(
+    definingClass = "Lcom/netflix/ninja/NetflixService;",
+    name = "cancel",
+    parameters = listOf(
+        "Landroid/view/Surface;",
+        "Lcom/netflix/ninja/startup/StartupParameters;",
+        "Z",
+        "I",
+    ),
+    returnType = "V",
+    accessFlags = listOf(AccessFlags.PRIVATE)
+)
