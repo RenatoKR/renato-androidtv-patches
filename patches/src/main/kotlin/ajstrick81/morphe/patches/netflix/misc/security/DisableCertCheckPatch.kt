@@ -19,6 +19,10 @@ import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import ajstrick81.morphe.patches.netflix.nativehook.BugsnagPerformCreateFingerprint
 import ajstrick81.morphe.patches.netflix.nativehook.HdmiPluggedReceiverFingerprint
 import ajstrick81.morphe.patches.netflix.nativehook.NetflixServiceGibbonStartupFingerprint
+import ajstrick81.morphe.patches.netflix.nativehook.SetFocusOutEndInit1Fingerprint
+import ajstrick81.morphe.patches.netflix.nativehook.SetFocusOutEndInit2Fingerprint
+import ajstrick81.morphe.patches.netflix.nativehook.NetflixServiceTtsReceiverFingerprint
+import ajstrick81.morphe.patches.netflix.nativehook.BugsnagPerformCreateOnReceiveFingerprint
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.NarrowLiteralInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.OffsetInstruction
@@ -112,8 +116,12 @@ val disableCertCheckPatch = bytecodePatch(
             // reach Toast.makeText with a corrupted null Context (NPE in
             // emulator recon36, right at gibbonStartup). The receiver only
             // does audio-plug housekeeping, irrelevant to startup/UI —
-            // neutralize its entry outright (documented trade-off).
-            NetflixService28OnReceiveFingerprint.method.addInstructions(0, "return-void")
+            // neutralize its entry outright (documented trade-off). Optional:
+            // the $28 obfuscated name re-minifies per build (absent on
+            // 29005) — skip when unresolved.
+            NetflixService28OnReceiveFingerprint.methodOrNull?.let { method ->
+                method.addInstructions(0, "return-void")
+            }
             // Startup layers on 13.2.5+: DexGuard CG embeds the same integrity
             // structure in several onCreate methods along the startup path
             // (NetflixApplication, then MainActivity — observed in the
@@ -400,7 +408,7 @@ val disableCertCheckPatch = bytecodePatch(
                     val offsetInsn = insn as? OffsetInstruction ?: continue
                     val targetOffset = offsets[i] + offsetInsn.codeOffset
                     val targetIndex = offsets.indexOf(targetOffset)
-                    if (targetIndex <= i || targetIndex > i + 30) continue
+                    if (targetIndex <= i || targetIndex > i + 200) continue
                     val trapAt = (i + 1 until targetIndex).firstOrNull { j ->
                         if (divisorIsZero(insns[j], j)) {
                             true
@@ -411,9 +419,12 @@ val disableCertCheckPatch = bytecodePatch(
                             // Toast.makeText with corrupted Context. The
                             // computed-div pass alone only advances execution
                             // into the Toast NPE, so the guard must be cut.
+                            // Same signature with new-array (29005
+                            // MainActivity.onResume: guard compares fall
+                            // through to const-negative new-array + Toast).
                             val jOp = insns[j].opcode.name
-                            (jOp.startsWith("div-") || jOp.startsWith("rem-")) &&
-                                "float" !in jOp && "double" !in jOp &&
+                            (((jOp.startsWith("div-") || jOp.startsWith("rem-")) &&
+                                "float" !in jOp && "double" !in jOp) || jOp == "new-array") &&
                                 (j + 1 until minOf(j + 11, targetIndex)).any { k ->
                                     (insns[k] as? ReferenceInstruction)?.reference?.toString()
                                         ?.contains("Toast;->makeText") == true
@@ -642,6 +653,48 @@ val disableCertCheckPatch = bytecodePatch(
                         ExternalLabel("gibbon_has_surface", insns[0]),
                     )
                     println("disableCertCheckPatch: coalesced null nativeGibbonStartup args + surface guard in NetflixService.cancel at $invokeIndex (rangeStart=$start surfaceReg=$surfaceReg)")
+                }
+            }
+            NetflixServiceTtsReceiverFingerprint.methodOrNull?.let { method ->
+                method.addInstructions(0, "return-void")
+                println("disableCertCheckPatch: neutralized NetflixService TTS receiver onReceive entry")
+            }
+            BugsnagPerformCreateOnReceiveFingerprint.methodOrNull?.let { method ->
+                method.addInstructions(0, "return-void")
+                println("disableCertCheckPatch: neutralized Bugsnag performCreate onReceive entry")
+            }
+            SetFocusOutEndInit1Fingerprint.methodOrNull?.let { method ->
+                neutralizeTamperThrow(method, "SetFocusOutEnd.init1", required = false)
+                neutralizeOpaqueDivTraps(method, "SetFocusOutEnd.init1")
+            }
+            SetFocusOutEndInit2Fingerprint.methodOrNull?.let { method ->
+                neutralizeTamperThrow(method, "SetFocusOutEnd.init2", required = false)
+                neutralizeOpaqueDivTraps(method, "SetFocusOutEnd.init2")
+            }
+            // NetflixService$NN receiver family sweep (29005): every inner
+            // receiver's onReceive embeds the same CG trap (huge/negative
+            // array allocation from a package-seed-corrupted size — $26 OOM
+            // at dex4715, $28 entry in 29003, etc.). These receivers do
+            // peripheral housekeeping (audio plug, connectivity, TTS,
+            // HDMI); entry-neutralize the whole family present in this
+            // build. Collect-first (mutableClassDefBy swaps map entries).
+            val receiverTargets = mutableListOf<String>()
+            classDefForEach { classDef ->
+                if (classDef.type.startsWith("Lcom/netflix/ninja/NetflixService$")) {
+                    receiverTargets += classDef.type
+                }
+            }
+            receiverTargets.forEach { type ->
+                mutableClassDefBy(type).methods.forEach { method ->
+                    if (method.name == "onReceive" && method.returnType == "V" &&
+                        method.parameterTypes == listOf(
+                            "Landroid/content/Context;",
+                            "Landroid/content/Intent;",
+                        )
+                    ) {
+                        method.addInstructions(0, "return-void")
+                        println("disableCertCheckPatch: neutralized $type->onReceive entry (receiver family sweep)")
+                    }
                 }
             }
             // Bulk sweep over every implemented method of the app's own

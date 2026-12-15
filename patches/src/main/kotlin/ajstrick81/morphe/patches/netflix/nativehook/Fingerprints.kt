@@ -145,3 +145,48 @@ object NetflixServiceGibbonStartupFingerprint : Fingerprint(
     returnType = "V",
     accessFlags = listOf(AccessFlags.PRIVATE)
 )
+
+// o/setFocusOutEnd init overloads (29005): tamper throw RuntimeException
+// (String.valueOf(int)) at dex line263 reached from NetflixService.read
+// during onCreate under the renamed package. Obfuscated names drift per
+// build — optional fingerprints only.
+object SetFocusOutEndInit1Fingerprint : Fingerprint(
+    definingClass = "Lo/setFocusOutEnd;",
+    name = "init",
+    parameters = listOf("Lo/setFocusOutEnd\$cancelAll;"),
+    returnType = "V",
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL)
+)
+
+object SetFocusOutEndInit2Fingerprint : Fingerprint(
+    definingClass = "Lo/setFocusOutEnd;",
+    name = "init",
+    parameters = listOf("Lo/setFocusOutEnd\$cancelAll;", "Lo/setFocusOutEnd\$cancel;"),
+    returnType = "V",
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL)
+)
+
+// NetflixService TTS language receiver (GET_LANGUAGE_DETAILS broadcast):
+// NPE at dex line5548 under the renamed package (29005 TV recon — fired
+// ~20s after launch, after full startup). Voice-search language details
+// are irrelevant to playback recon; neutralize the entry.
+object NetflixServiceTtsReceiverFingerprint : Fingerprint(
+    definingClass = "Lcom/netflix/ninja/NetflixService\$INotificationSideChannelDefault;",
+    name = "onReceive",
+    parameters = listOf("Landroid/content/Context;", "Landroid/content/Intent;"),
+    returnType = "V",
+    accessFlags = listOf(AccessFlags.PUBLIC)
+)
+
+// Bugsnag connectivity/event receiver in o.performCreate (29005): OOM
+// allocating a package-seed-corrupted huge array at onReceive dex line289
+// (~50s after launch on a system broadcast). Entry-neutralize (Bugsnag
+// event delivery is irrelevant to recon; the crash reporter class itself
+// was already neutralized at init via BugsnagPerformCreateFingerprint).
+object BugsnagPerformCreateOnReceiveFingerprint : Fingerprint(
+    definingClass = "Lo/performCreate;",
+    name = "onReceive",
+    parameters = listOf("Landroid/content/Context;", "Landroid/content/Intent;"),
+    returnType = "V",
+    accessFlags = listOf(AccessFlags.PUBLIC)
+)

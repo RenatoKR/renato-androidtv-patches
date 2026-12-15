@@ -57,6 +57,10 @@ object Constants {
             AppTarget("13.2.5", isExperimental = true),
             AppTarget("13.2.5 build 29003", isExperimental = true),
             AppTarget("13.2.5 build 29004", isExperimental = true),
+            // 29005: pulled from the user's TCL TV (Play/store-delivered,
+            // versionName "13.2.5 build 29005") for the appboot-bundle recon
+            // gate test (29003 hits the unsupported-device wall server-side).
+            AppTarget("13.2.5 build 29005", isExperimental = true),
         )
     )
 }

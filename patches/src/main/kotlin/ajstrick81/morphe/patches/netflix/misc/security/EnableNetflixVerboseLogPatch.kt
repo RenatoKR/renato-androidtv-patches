@@ -25,20 +25,39 @@ val enableNetflixVerboseLogPatch = bytecodePatch(
     compatibleWith(Constants.COMPATIBILITY)
 
     execute {
-        val clinit = LogClinitFingerprint.method
-        val insns = clinit.implementation!!.instructions
-        val cancelAllSput = insns.indices.lastOrNull { idx ->
-            (insns[idx] as? ReferenceInstruction)?.reference?.toString()
-                ?.contains("Log;->cancelAll:Z") == true
-        } ?: throw IllegalStateException(
-            "enableNetflixVerboseLogPatch: cancelAll sput not found in Log.<clinit>",
-        )
-        clinit.addInstructions(
-            cancelAllSput + 1,
-            "const/4 v0, 0x1\n" +
-                "sput-boolean v0, Lcom/netflix/mediaclient/Log;->INotificationSideChannel:Z\n" +
-                "sput-boolean v0, Lcom/netflix/mediaclient/Log;->cancelAll:Z",
-        )
-        println("enableNetflixVerboseLogPatch: Log gates forced on after sput index $cancelAllSput")
+        // Anchor generically on sput-boolean writes to Log's boolean fields
+        // in <clinit> (field names re-minify per build — cancelAll is gone
+        // on 29005). Force every such field true after the last sput.
+        // Recon-only: skip quietly when nothing matches.
+        val clinit = LogClinitFingerprint.methodOrNull
+        if (clinit == null) {
+            println("enableNetflixVerboseLogPatch: Log.<clinit> not found, skipped")
+        } else {
+            val insns = clinit.implementation!!.instructions
+            val boolFields = mutableListOf<String>()
+            var lastSput = -1
+            insns.forEachIndexed { idx, insn ->
+                if (insn.opcode.name == "sput-boolean") {
+                    val ref = (insn as? ReferenceInstruction)?.reference?.toString()
+                    if (ref != null && ref.contains("Log;->") && ref.endsWith(":Z")) {
+                        if (ref !in boolFields) boolFields += ref
+                        lastSput = idx
+                    }
+                }
+            }
+            if (lastSput < 0 || boolFields.isEmpty()) {
+                println("enableNetflixVerboseLogPatch: no Log boolean sput in <clinit> (field drift), skipped")
+            } else {
+                val smali = buildString {
+                    append("const/4 v0, 0x1\n")
+                    boolFields.forEachIndexed { i, f ->
+                        append("sput-boolean v0, $f")
+                        if (i < boolFields.size - 1) append("\n")
+                    }
+                }
+                clinit.addInstructions(lastSput + 1, smali)
+                println("enableNetflixVerboseLogPatch: Log gates forced on ($boolFields) after sput index $lastSput")
+            }
+        }
     }
 }
