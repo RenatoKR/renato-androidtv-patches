@@ -376,3 +376,34 @@ artifacts (dex dumps, logs recon24–37) live under the Hermes scratch dir.
   (`patch-29005aa/ab.log` only applied CertCheck/RASP/verbose/loader); the last
   TV build that actually carried AutoSkip was 51. The shipped test build now
   includes CertCheck + RASP + loader + AutoSkip + StillWatching.
+
+## Update 2026-12-16 (3) — AutoSkip root cause fixed (tvq-rnd-100) + verified skip
+
+- **Root cause of `tvq-rnd-100` at the skip button:** the rewritten effect called
+  the button's submit handler `Re` by name. The effect is lazily compiled by V8
+  from the heap source, and `Re` is a component-local var that no stock inner
+  function captured — V8 did not context-allocate it, so the lazy effect failed
+  with `ReferenceError: Re is not defined` when the button reached ENTERED. The
+  `ApplicationErrorBoundary` caught that error and showed `tvq-rnd-100` ("A
+  Netflix encontrou um erro..."). Stack captured from the nrdp crash report /
+  retained log buffer via a temporary diagnostic (now removed).
+- **Failed alternative:** rewriting the effect as an arrow function
+  (`() => {...}`) made V8 abort (SIGABRT) with
+  `Check failed: start_position == start_position_from_data` when compiling it —
+  the chunk's preparse data expects the stock `function(){}` literal at that
+  source position. Keep the `function(){}` shape.
+- **Fix (ASKIP v3, committed here):** run `Re`'s body inline at the ENTERED
+  transition using only variables the stock `Re` closure already captured:
+  `he.current = ue.skipToTime; we()`. `he`/`ue`/`we` are context-allocated
+  because `Re`'s inner function references them, so the lazy effect can resolve
+  them. No `setTimeout` / fixed delay: skip fires as soon as the button's
+  transition state reaches ENTERED. Length-preserving (spaces pad to the 133-byte
+  stock effect), verify-before-write, identifiers captured by regex from the
+  matched module so minified aliases can rotate.
+- **Verified on TV (13.2.5 build 29005, clone `com.netflix.ninjz`):** log
+  `PATCH ASKIP v3: inline skip he.current+we() at ENTERED (no Re ref) verify=OK`;
+  user-visible playback confirmed intro/recap skips automatically with no error
+  dialog.
+- Diagnostic scaffolding (`ERRHOLD` / `ERRSTK` / `DBGSCAN`) is NOT part of the
+  shipped `killads.js`; it was scratch-only and is intentionally excluded from
+  this milestone.

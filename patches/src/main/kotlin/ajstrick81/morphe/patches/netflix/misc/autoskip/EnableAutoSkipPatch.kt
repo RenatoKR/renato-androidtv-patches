@@ -9,13 +9,19 @@ import ajstrick81.morphe.patches.netflix.shared.Constants
 //
 // The appboot skip-button component (module 501593) focuses the skip button
 // when the skip window opens, via an effect dispatching a focus action.
-// Its submit handler (seek jumpToAtMostTime(skipToTime), reposition command)
-// is the same code path as pressing the button. The bundled gadget script
-// (killads.js ASKIP block, shipped OFF) rewrites that focus call in the
-// heap source to invoke the submit handler directly — length-preserving,
-// located at runtime by regex (minified aliases rotate per build; the
-// "playmode_skip_intro" string property anchors the module). This patch
-// just turns ASKIP_ENABLED on in the bundled script, exactly like
+// Its submit handler Re (useCallback) does he.current = ue.skipToTime; we()
+// (seek jumpToAtMostTime(skipToTime) + controls exit actions) — the same code
+// path as pressing the button. The bundled gadget script (killads.js ASKIP
+// block, shipped OFF) rewrites that focus effect in the heap source to run
+// Re's body inline at the ENTERED transition — length-preserving, located at
+// runtime by regex (minified aliases rotate per build; the
+// "playmode_skip_intro" string property anchors the module). It must NOT call
+// Re by name: the effect is lazily compiled and Re is a component-local var
+// that no stock inner function captured, so V8 does not context-allocate it —
+// calling Re() throws ReferenceError, which the ErrorBoundary surfaces as
+// tvq-rnd-100. he/ue/we, by contrast, are context-allocated (Re's inner fn
+// uses them), so the inline version works. This patch just turns
+// ASKIP_ENABLED on in the bundled script, exactly like
 // SuppressHouseholdPromptPatch flips HH_ENABLED.
 //
 // Seam located by dumping the downloaded Gibbon appboot heap on a
@@ -31,7 +37,7 @@ import ajstrick81.morphe.patches.netflix.shared.Constants
 val enableAutoSkipPatch = resourcePatch(
     name = "Enable Netflix AutoSkip",
     description = "Automatically skips Netflix intro / recap / credits segments on TV " +
-        "by invoking the skip button's own submit handler when the skip window " +
+        "by running the skip button's own submit action (seek + exit controls) when the skip window " +
         "opens, instead of waiting for a remote press. Opt-in; requires the " +
         "Gadget/ad-kill bundle (loader).",
     default = false,

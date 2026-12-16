@@ -648,16 +648,30 @@ function patchGAID(rs){ if(gaidDone||!GAID_ENABLED)return; if(GAID_NEW.length!==
 }
 // ---------- (ASKIP) auto-skip intro/recap/credits (OPT-IN) ----------
 // Default OFF; the "Enable Netflix AutoSkip" Morphe patch flips ASKIP_ENABLED to true.
-// Seam (appboot module 501593, skip-credits button component): an effect focuses
-// the skip button when the skip window opens. The button's submit handler
-// (onSubmit:Re) seeks via the 58450 handler (jumpToAtMostTime(skipToTime)).
-// 2026-12-16 fix: calling Re() synchronously from the focus effect (and dropping
-// the focus action) made 13.2.5 throw RenderingException (tvq-rnd-100) exactly
-// when the skip button appeared. Rewrite the effect to KEEP the stock focus
-// dispatch and, once the button transition reaches ENTERED, call the submit
-// handler after a short delay (button focused + settled = same path as a remote
-// press). Length-preserving; verify-before-write; identifiers captured from the
-// matched source so minified locals may rotate per build.
+// Seam (module 501593 in the shared.playmode route chunk, skip-credits button
+// component): an effect focuses the skip button when the skip window opens. The
+// button's submit handler Re (built by useCallback) does:
+//   he.current = ue?.skipToTime; we()
+// where he is a ref, ue the skipCreditsState and we the skip action callback
+// (module 58450: jumpToAtMostTime(skipToTime) + route/controls exit actions).
+//
+// 2026-12-16 fix (tvq-rnd-100 root cause): calling Re() from this effect throws
+// "ReferenceError: Re is not defined". The effect is lazily compiled by V8 from
+// heap source; Re is a component-local var that no stock inner function captured,
+// so V8 did not context-allocate it and the lazy effect cannot resolve it. The
+// ErrorBoundary caught that ReferenceError and showed tvq-rnd-100 exactly when
+// the skip button appeared. (Earlier attempts also failed: switching the effect
+// to an arrow made V8 abort with "Check failed: start_position ==
+// start_position_from_data" because the preparse data expects the stock
+// function(){} literal at that position.)
+//
+// Fix: rewrite the effect (keeping its stock function(){} shape) to run Re's body
+// inline at the ENTERED transition: he.current = ue.skipToTime; we(). he, ue and
+// we ARE context-allocated because Re's stock inner function references them, so
+// they resolve from the lazy effect. No fixed delay — skip fires as soon as the
+// button transition reaches ENTERED. Length-preserving; verify-before-write;
+// identifiers captured from the matched source so minified locals may rotate
+// per build.
 var ASKIP_ENABLED=false;
 var askipDone=false, _fastASn=0, _askipLogged=false;
 function askipAt(a){
@@ -671,11 +685,14 @@ function askipAt(a){
   var m;
   while((m=re.exec(s))){
     var M=m[1], Le=m[2], E=m[3], seg=m[4], seg2=m[5];
-    var im=s.match(/onSubmit:([A-Za-z_$][\w$]*)/);
-    if(!im) continue;
-    var fn=im[1];
+    var rm=s.match(/([A-Za-z_$][\w$]*)=\(0,[\w$]+\.hb\)\(function\(\)\{([A-Za-z_$][\w$]*)\.current=null==([A-Za-z_$][\w$]*)\?void 0:\3\.skipToTime,([A-Za-z_$][\w$]*)\(\)\}/);
+    if(!rm) continue;
+    var he=rm[2], ue=rm[3], we=rm[4];
     var orig=m[0];
-    var repl='function(){'+M+'&&('+Le+'==='+E+'.a.wL.ENTERED?('+seg+',setTimeout('+fn+',300)):'+seg2+')}';
+    // Inline Re() body: he.current = ue.skipToTime; we(). Re is NOT context-allocated in the
+    // stock component (no inner fn referenced it), so calling Re from this lazy effect throws
+    // ReferenceError (tvq-rnd-100). he/ue/we ARE context-allocated (Re's inner fn uses them).
+    var repl='function(){'+M+'&&('+Le+'==='+E+'.a.wL.ENTERED&&'+ue+'&&('+he+'.current='+ue+'.skipToTime,'+we+'()))}';
     if(repl.length>orig.length) continue;
     if(repl.length<orig.length){ var pd=''; for(var q=0;q<orig.length-repl.length;q++) pd+=' '; repl=repl.slice(0,-1)+pd+'}'; }
     var t=start.add(m.index);
@@ -685,7 +702,7 @@ function askipAt(a){
     t.writeByteArray(bytesOf(repl));
     var rb=null; try{ rb=t.readCString(orig.length); }catch(e){}
     askipDone=true;
-    L('PATCH ASKIP: skip-button effect -> focus kept, submit '+fn+'() 300ms after ENTERED verify='+(rb===repl?'OK':'FAIL')+' @'+t);
+    L('PATCH ASKIP v3: inline skip he.current+we() at ENTERED (no Re ref) verify='+(rb===repl?'OK':'FAIL')+' @'+t);
   }
 }
 function fastASkip(){ if(!ASKIP_ENABLED)return; _fastASn++;
