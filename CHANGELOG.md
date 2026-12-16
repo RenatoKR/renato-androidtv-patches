@@ -1,3 +1,10 @@
+# [1.1.0](https://github.com/RenatoKR/renato-androidtv-patches/compare/v1.0.0...v1.1.0) (2026-12-16)
+
+
+### Features
+
+* **netflix:** Skip Still Watching patch + AutoSkip cache-neuter fix ([a8a988a](https://github.com/RenatoKR/renato-androidtv-patches/commit/a8a988a6325aeb1033b5332f6763048065898447))
+
 # 1.0.0 (2026-12-16)
 
 

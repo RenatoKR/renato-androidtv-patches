@@ -1,5 +1,5 @@
 {
-  "version": "1.0.0",
+  "version": "1.1.0",
   "appNames": {
     "bbc.iplayer.android": "BBC iPlayer (Android TV)",
     "com.discovery.dplay": "discovery+ Android TV",
@@ -1857,6 +1857,70 @@
       "name": "Remove Netflix ads (loader)",
       "description": "Arms the ad remover: injects the startup call that loads the in-process ad-kill engine (bundled by the companion patch) as early as possible, so ads are emptied before playback. Requires the bundle-engine patch. Default ON.",
       "use": true,
+      "dependencies": [
+        "ResourcePatch"
+      ],
+      "compatiblePackages": {
+        "com.netflix.ninja": [
+          "13.0.1 build 25028",
+          "13.2.1 build 27207",
+          "13.2.2 build 27250",
+          "13.2.2",
+          "13.2.5",
+          "13.2.5 build 29003",
+          "13.2.5 build 29004",
+          "13.2.5 build 29005"
+        ]
+      },
+      "compatibility": [
+        {
+          "name": "Netflix Android TV",
+          "packageName": "com.netflix.ninja",
+          "description": null,
+          "appIconColor": 15010068,
+          "formFactor": "TV",
+          "targets": [
+            {
+              "version": "13.0.1 build 25028",
+              "experimental": false
+            },
+            {
+              "version": "13.2.1 build 27207",
+              "experimental": true
+            },
+            {
+              "version": "13.2.2 build 27250",
+              "experimental": true
+            },
+            {
+              "version": "13.2.2",
+              "experimental": true
+            },
+            {
+              "version": "13.2.5",
+              "experimental": true
+            },
+            {
+              "version": "13.2.5 build 29003",
+              "experimental": true
+            },
+            {
+              "version": "13.2.5 build 29004",
+              "experimental": true
+            },
+            {
+              "version": "13.2.5 build 29005",
+              "experimental": true
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Skip Netflix Still Watching Prompt",
+      "description": "Suppresses the \"Are you still watching?\" interruption prompt on TV (triggers after 3 autoplayed episodes and 90 minutes without interaction) by neutralising the playmode time predicate in the appboot JS heap. Opt-in; requires the Gadget/ad-kill bundle (loader).",
+      "use": false,
       "dependencies": [
         "ResourcePatch"
       ],
