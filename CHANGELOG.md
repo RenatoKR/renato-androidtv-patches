@@ -1,3 +1,10 @@
+## [1.1.2](https://github.com/RenatoKR/renato-androidtv-patches/compare/v1.1.1...v1.1.2) (2026-12-16)
+
+
+### Bug Fixes
+
+* **netflix-autoskip:** keep skip-button focus and submit 300ms after ENTERED ([07f39a5](https://github.com/RenatoKR/renato-androidtv-patches/commit/07f39a5126e77ae567c7ef8c0473aedd8af8bdee))
+
 ## [1.1.1](https://github.com/RenatoKR/renato-androidtv-patches/compare/v1.1.0...v1.1.1) (2026-12-16)
 
 
