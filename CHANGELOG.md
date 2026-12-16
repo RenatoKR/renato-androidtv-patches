@@ -1,3 +1,17 @@
+# 1.0.0 (2026-12-16)
+
+
+### Features
+
+* **netflix-autoskip:** add read-only heap recon probe + TCL C6K runbook ([f45dc93](https://github.com/RenatoKR/renato-androidtv-patches/commit/f45dc931dd8af333e6c8f78c5ff6eb919c0ebe1e))
+* **netflix:** 29005 support + receiver family sweep; bundle gate is package-based (ninjz never downloads) ([1669983](https://github.com/RenatoKR/renato-androidtv-patches/commit/16699838e5f6407e97e94467c34e701208e328c4))
+* **netflix:** AutoSkip seam patched in appboot heap — killads ASKIP + EnableAutoSkip patch ([8449664](https://github.com/RenatoKR/renato-androidtv-patches/commit/8449664bbd6fe52a78948b247166b6d1668ceda6))
+* **netflix:** full 13.2.5 startup neutralization to gibbonStartup (emulator) ([bfa2cc5](https://github.com/RenatoKR/renato-androidtv-patches/commit/bfa2cc5c84c14777a92dc5c7cac8287afc45a137))
+* **netflix:** named receiver sweep; emulator 29005 nogadget reaches -13 device gate ([60597b0](https://github.com/RenatoKR/renato-androidtv-patches/commit/60597b0f7582cbaa488d0fae980c9dd048f38435))
+* **netflix:** neutralise 13.2.5 DexGuard CG startup layers ([ef2b224](https://github.com/RenatoKR/renato-androidtv-patches/commit/ef2b22496d4a4d555b33b03e5d1f280c1b62cee1))
+* **netflix:** ninjz TV startup to gibbonStartup; RASP+HDMI neutralized, null-arg coalesce ([f0bdc80](https://github.com/RenatoKR/renato-androidtv-patches/commit/f0bdc80531ab6640fb834cdf2535cbe1bf1be02f))
+* **netflix:** TV ninjz reaches Gibbon bundle — GMS zza lifecycle stubs, queries stock visibility ([ae6923c](https://github.com/RenatoKR/renato-androidtv-patches/commit/ae6923ca98b13564aa35bbefc2c386ffb0101567))
+
 # [1.68.0](https://github.com/ajstrick81/morphe-androidtv-patches/compare/v1.67.0...v1.68.0) (2026-12-13)
 
 

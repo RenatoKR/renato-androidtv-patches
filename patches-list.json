@@ -1,5 +1,5 @@
 {
-  "version": "1.68.0",
+  "version": "1.0.0",
   "appNames": {
     "bbc.iplayer.android": "BBC iPlayer (Android TV)",
     "com.discovery.dplay": "discovery+ Android TV",
@@ -193,7 +193,12 @@
         "com.netflix.ninja": [
           "13.0.1 build 25028",
           "13.2.1 build 27207",
-          "13.2.2 build 27250"
+          "13.2.2 build 27250",
+          "13.2.2",
+          "13.2.5",
+          "13.2.5 build 29003",
+          "13.2.5 build 29004",
+          "13.2.5 build 29005"
         ]
       },
       "compatibility": [
@@ -214,6 +219,26 @@
             },
             {
               "version": "13.2.2 build 27250",
+              "experimental": true
+            },
+            {
+              "version": "13.2.2",
+              "experimental": true
+            },
+            {
+              "version": "13.2.5",
+              "experimental": true
+            },
+            {
+              "version": "13.2.5 build 29003",
+              "experimental": true
+            },
+            {
+              "version": "13.2.5 build 29004",
+              "experimental": true
+            },
+            {
+              "version": "13.2.5 build 29005",
               "experimental": true
             }
           ]
@@ -363,7 +388,12 @@
         "com.netflix.ninja": [
           "13.0.1 build 25028",
           "13.2.1 build 27207",
-          "13.2.2 build 27250"
+          "13.2.2 build 27250",
+          "13.2.2",
+          "13.2.5",
+          "13.2.5 build 29003",
+          "13.2.5 build 29004",
+          "13.2.5 build 29005"
         ]
       },
       "compatibility": [
@@ -384,6 +414,88 @@
             },
             {
               "version": "13.2.2 build 27250",
+              "experimental": true
+            },
+            {
+              "version": "13.2.2",
+              "experimental": true
+            },
+            {
+              "version": "13.2.5",
+              "experimental": true
+            },
+            {
+              "version": "13.2.5 build 29003",
+              "experimental": true
+            },
+            {
+              "version": "13.2.5 build 29004",
+              "experimental": true
+            },
+            {
+              "version": "13.2.5 build 29005",
+              "experimental": true
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Disable Netflix RASP Checks",
+      "description": "Neutralizes Netflix's RASP thread starter (root/emulator/virtual-environment probes + raspThreats telemetry). Opt-in: required for emulator recon under ARM translation, where the native RASP probes crash the app; on real hardware it suppresses RASP telemetry.",
+      "use": false,
+      "dependencies": [],
+      "compatiblePackages": {
+        "com.netflix.ninja": [
+          "13.0.1 build 25028",
+          "13.2.1 build 27207",
+          "13.2.2 build 27250",
+          "13.2.2",
+          "13.2.5",
+          "13.2.5 build 29003",
+          "13.2.5 build 29004",
+          "13.2.5 build 29005"
+        ]
+      },
+      "compatibility": [
+        {
+          "name": "Netflix Android TV",
+          "packageName": "com.netflix.ninja",
+          "description": null,
+          "appIconColor": 15010068,
+          "formFactor": "TV",
+          "targets": [
+            {
+              "version": "13.0.1 build 25028",
+              "experimental": false
+            },
+            {
+              "version": "13.2.1 build 27207",
+              "experimental": true
+            },
+            {
+              "version": "13.2.2 build 27250",
+              "experimental": true
+            },
+            {
+              "version": "13.2.2",
+              "experimental": true
+            },
+            {
+              "version": "13.2.5",
+              "experimental": true
+            },
+            {
+              "version": "13.2.5 build 29003",
+              "experimental": true
+            },
+            {
+              "version": "13.2.5 build 29004",
+              "experimental": true
+            },
+            {
+              "version": "13.2.5 build 29005",
               "experimental": true
             }
           ]
@@ -638,6 +750,132 @@
             {
               "version": "6.11.1",
               "experimental": false
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Enable Netflix AutoSkip",
+      "description": "Automatically skips Netflix intro / recap / credits segments on TV by invoking the skip button's own submit handler when the skip window opens, instead of waiting for a remote press. Opt-in; requires the Gadget/ad-kill bundle (loader).",
+      "use": false,
+      "dependencies": [
+        "ResourcePatch"
+      ],
+      "compatiblePackages": {
+        "com.netflix.ninja": [
+          "13.0.1 build 25028",
+          "13.2.1 build 27207",
+          "13.2.2 build 27250",
+          "13.2.2",
+          "13.2.5",
+          "13.2.5 build 29003",
+          "13.2.5 build 29004",
+          "13.2.5 build 29005"
+        ]
+      },
+      "compatibility": [
+        {
+          "name": "Netflix Android TV",
+          "packageName": "com.netflix.ninja",
+          "description": null,
+          "appIconColor": 15010068,
+          "formFactor": "TV",
+          "targets": [
+            {
+              "version": "13.0.1 build 25028",
+              "experimental": false
+            },
+            {
+              "version": "13.2.1 build 27207",
+              "experimental": true
+            },
+            {
+              "version": "13.2.2 build 27250",
+              "experimental": true
+            },
+            {
+              "version": "13.2.2",
+              "experimental": true
+            },
+            {
+              "version": "13.2.5",
+              "experimental": true
+            },
+            {
+              "version": "13.2.5 build 29003",
+              "experimental": true
+            },
+            {
+              "version": "13.2.5 build 29004",
+              "experimental": true
+            },
+            {
+              "version": "13.2.5 build 29005",
+              "experimental": true
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Enable Netflix verbose log (recon)",
+      "description": "Forces Netflix Log d/i/v on so startup-flow logs reach logcat. Recon only.",
+      "use": false,
+      "dependencies": [],
+      "compatiblePackages": {
+        "com.netflix.ninja": [
+          "13.0.1 build 25028",
+          "13.2.1 build 27207",
+          "13.2.2 build 27250",
+          "13.2.2",
+          "13.2.5",
+          "13.2.5 build 29003",
+          "13.2.5 build 29004",
+          "13.2.5 build 29005"
+        ]
+      },
+      "compatibility": [
+        {
+          "name": "Netflix Android TV",
+          "packageName": "com.netflix.ninja",
+          "description": null,
+          "appIconColor": 15010068,
+          "formFactor": "TV",
+          "targets": [
+            {
+              "version": "13.0.1 build 25028",
+              "experimental": false
+            },
+            {
+              "version": "13.2.1 build 27207",
+              "experimental": true
+            },
+            {
+              "version": "13.2.2 build 27250",
+              "experimental": true
+            },
+            {
+              "version": "13.2.2",
+              "experimental": true
+            },
+            {
+              "version": "13.2.5",
+              "experimental": true
+            },
+            {
+              "version": "13.2.5 build 29003",
+              "experimental": true
+            },
+            {
+              "version": "13.2.5 build 29004",
+              "experimental": true
+            },
+            {
+              "version": "13.2.5 build 29005",
+              "experimental": true
             }
           ]
         }
@@ -1172,7 +1410,12 @@
         "com.netflix.ninja": [
           "13.0.1 build 25028",
           "13.2.1 build 27207",
-          "13.2.2 build 27250"
+          "13.2.2 build 27250",
+          "13.2.2",
+          "13.2.5",
+          "13.2.5 build 29003",
+          "13.2.5 build 29004",
+          "13.2.5 build 29005"
         ]
       },
       "compatibility": [
@@ -1193,6 +1436,26 @@
             },
             {
               "version": "13.2.2 build 27250",
+              "experimental": true
+            },
+            {
+              "version": "13.2.2",
+              "experimental": true
+            },
+            {
+              "version": "13.2.5",
+              "experimental": true
+            },
+            {
+              "version": "13.2.5 build 29003",
+              "experimental": true
+            },
+            {
+              "version": "13.2.5 build 29004",
+              "experimental": true
+            },
+            {
+              "version": "13.2.5 build 29005",
               "experimental": true
             }
           ]
@@ -1473,7 +1736,12 @@
         "com.netflix.ninja": [
           "13.0.1 build 25028",
           "13.2.1 build 27207",
-          "13.2.2 build 27250"
+          "13.2.2 build 27250",
+          "13.2.2",
+          "13.2.5",
+          "13.2.5 build 29003",
+          "13.2.5 build 29004",
+          "13.2.5 build 29005"
         ]
       },
       "compatibility": [
@@ -1494,6 +1762,26 @@
             },
             {
               "version": "13.2.2 build 27250",
+              "experimental": true
+            },
+            {
+              "version": "13.2.2",
+              "experimental": true
+            },
+            {
+              "version": "13.2.5",
+              "experimental": true
+            },
+            {
+              "version": "13.2.5 build 29003",
+              "experimental": true
+            },
+            {
+              "version": "13.2.5 build 29004",
+              "experimental": true
+            },
+            {
+              "version": "13.2.5 build 29005",
               "experimental": true
             }
           ]
@@ -1512,7 +1800,12 @@
         "com.netflix.ninja": [
           "13.0.1 build 25028",
           "13.2.1 build 27207",
-          "13.2.2 build 27250"
+          "13.2.2 build 27250",
+          "13.2.2",
+          "13.2.5",
+          "13.2.5 build 29003",
+          "13.2.5 build 29004",
+          "13.2.5 build 29005"
         ]
       },
       "compatibility": [
@@ -1533,6 +1826,26 @@
             },
             {
               "version": "13.2.2 build 27250",
+              "experimental": true
+            },
+            {
+              "version": "13.2.2",
+              "experimental": true
+            },
+            {
+              "version": "13.2.5",
+              "experimental": true
+            },
+            {
+              "version": "13.2.5 build 29003",
+              "experimental": true
+            },
+            {
+              "version": "13.2.5 build 29004",
+              "experimental": true
+            },
+            {
+              "version": "13.2.5 build 29005",
               "experimental": true
             }
           ]
@@ -1551,7 +1864,12 @@
         "com.netflix.ninja": [
           "13.0.1 build 25028",
           "13.2.1 build 27207",
-          "13.2.2 build 27250"
+          "13.2.2 build 27250",
+          "13.2.2",
+          "13.2.5",
+          "13.2.5 build 29003",
+          "13.2.5 build 29004",
+          "13.2.5 build 29005"
         ]
       },
       "compatibility": [
@@ -1572,6 +1890,26 @@
             },
             {
               "version": "13.2.2 build 27250",
+              "experimental": true
+            },
+            {
+              "version": "13.2.2",
+              "experimental": true
+            },
+            {
+              "version": "13.2.5",
+              "experimental": true
+            },
+            {
+              "version": "13.2.5 build 29003",
+              "experimental": true
+            },
+            {
+              "version": "13.2.5 build 29004",
+              "experimental": true
+            },
+            {
+              "version": "13.2.5 build 29005",
               "experimental": true
             }
           ]
@@ -2082,7 +2420,12 @@
         "com.netflix.ninja": [
           "13.0.1 build 25028",
           "13.2.1 build 27207",
-          "13.2.2 build 27250"
+          "13.2.2 build 27250",
+          "13.2.2",
+          "13.2.5",
+          "13.2.5 build 29003",
+          "13.2.5 build 29004",
+          "13.2.5 build 29005"
         ]
       },
       "compatibility": [
@@ -2103,6 +2446,26 @@
             },
             {
               "version": "13.2.2 build 27250",
+              "experimental": true
+            },
+            {
+              "version": "13.2.2",
+              "experimental": true
+            },
+            {
+              "version": "13.2.5",
+              "experimental": true
+            },
+            {
+              "version": "13.2.5 build 29003",
+              "experimental": true
+            },
+            {
+              "version": "13.2.5 build 29004",
+              "experimental": true
+            },
+            {
+              "version": "13.2.5 build 29005",
               "experimental": true
             }
           ]
