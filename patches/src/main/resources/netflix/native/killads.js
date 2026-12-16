@@ -645,6 +645,55 @@ function patchGAID(rs){ if(gaidDone||!GAID_ENABLED)return; if(GAID_NEW.length!==
   for(var i=0;i<rs.length;i++){var r=rs[i];if(r.size>128*1024*1024)continue;
     try{var h=safeScanSync(r.base,r.size,p);for(var j=0;j<h.length;j++){var t=h[j].address.add(GAID_OFF);var cur=null;try{cur=t.readCString(GAID_OLD.length);}catch(e){}if(cur!==GAID_OLD)continue;Memory.protect(t,GAID_NEW.length,'rw-');t.writeByteArray(bytesOf(GAID_NEW));gaidDone=true;L('PATCH GAID: e.advertisingId->void0 @'+t);}}catch(e){}}
 }
+// ---------- (ASKIP) auto-skip intro/recap/credits (OPT-IN) ----------
+// Default OFF; the "Enable Netflix AutoSkip" Morphe patch flips ASKIP_ENABLED to true.
+// Seam (appboot module 501593, skip-credits button component): an effect
+//   (0,r.Nf)(function(){me&& (Le===ENTERING||Le===ENTERED ? X(focus(SKIP_CREDITS)) : X(focus(PLAYBACK)))},[Le,X,me,W])
+// focuses the skip button when the skip window opens. The button's submit handler
+// (onSubmit:Re) seeks via the 58450 handler (jumpToAtMostTime(skipToTime)). We rewrite
+// the focus call in that effect to invoke the submit handler directly — length-preserving
+// (identifier + "()" padded with spaces), located at runtime by regex so minified local
+// aliases may rotate freely. Anchor: the module's "playmode_skip_intro" string property.
+// After the seek, the component's own guard (ye: ue.skipToTime===he.current) hides the
+// button, so the effect self-limits. Same in-memory source-edit mechanism as HH above
+// (Hermes lazy-compiles function source from the retained heap copy).
+var ASKIP_ENABLED=false;
+var askipDone=false, _fastASn=0, _askipLogged=false;
+function askipAt(a){
+  var BACK=3200, FWD=4300;
+  var start=a.sub(BACK);
+  var buf=null; try{ buf=start.readByteArray(BACK+FWD); }catch(e){ return; }
+  if(!buf) return;
+  var u8=new Uint8Array(buf), s='';
+  for(var i=0;i<u8.length;i++) s+=String.fromCharCode(u8[i]);
+  var m=s.match(/(\w+)===\w+\.a\.wL\.ENTERING\|\|\1===\w+\.a\.wL\.ENTERED\?(\w+\(\(0,\w+\.a\.YR\)\(\{path:\w+\}\)\))/);
+  if(!m) return;
+  var im=s.match(/onSubmit:([A-Za-z_$][\w$]*)/);
+  if(!im) return;
+  var seg=m[2];
+  var t=start.add(m.index+(m[0].length-seg.length));
+  var cur=null; try{ cur=t.readCString(seg.length); }catch(e){}
+  if(cur!==seg) return;
+  var repl=im[1]+'()';
+  while(repl.length<seg.length) repl+=' ';
+  Memory.protect(t,seg.length,'rw-');
+  t.writeByteArray(bytesOf(repl));
+  askipDone=true;
+  L('PATCH ASKIP: skip focus effect '+seg+' -> '+im[1]+'() (auto-skip) @'+t);
+}
+function fastASkip(){ if(!ASKIP_ENABLED)return; _fastASn++;
+  var rs=null; try{ rs=rwRanges(); }catch(e){}
+  if(!rs){ setTimeout(fastASkip,2000); return; }
+  var list=[];
+  for(var i=0;i<rs.length;i++) if(rs[i].size>=32768) list.push(rs[i]);
+  list.sort(function(x,y){ return y.size-x.size; });
+  if(!list.length){ setTimeout(fastASkip,2000); return; }
+  var left=list.length, p=pat('playmode_skip_intro');
+  for(var k=0;k<list.length;k++) aScanRange(list[k],p,function(a){ askipAt(a); },
+    function(){ if(--left===0){
+      if(askipDone&&!_askipLogged){ _askipLogged=true; L('fastASkip: auto-skip seam patched by pass '+_fastASn+' at +'+(Date.now()-_fcT0)+'ms'); }
+      setTimeout(fastASkip, askipDone?8000:(_fastASn<60?1000:4000)); } },2);
+}
 // ---------- (HH) household / "traveling" misdetection + ownership prompt suppression (OPT-IN) ----------
 // Default OFF; the "Suppress Household Prompt" Morphe patch flips HH_ENABLED to true.
 // The account-sharing redux-saga stores the server's misdetection challenge, then dispatches
@@ -1273,6 +1322,7 @@ setTimeout(dumpMASTER,2000);
 if(REARM_ENABLED){ L('wakeWatch armed (#370: re-apply the ad kill if Netflix rebuilds its ad code after sleep; periodic check every 5 min, 15 min on Amazon, #369)'); setTimeout(wakeWatch,WAKE_TICK_MS); }
 if(HH_ENABLED){ L('fastHH armed (household prompt suppression, early race-win scanner)'); setTimeout(fastHH,200);
 }
+if(ASKIP_ENABLED){ L('fastASkip armed (auto-skip intro/recap/credits)'); setTimeout(fastASkip,200); }
 if(CLCS_PROBE_ENABLED){ L('clcsProbe armed (DEV recon: locate runtime CLCS interstitial consumer — Nikflix seam)'); setTimeout(clcsProbe,200); }
 if(HH_ENABLED){ L('patchGibbonBootstrap armed (V8ScriptCache auto-clear & neuter)'); setTimeout(patchGibbonBootstrap, 10); }
 if(HH_ENABLED){ L('fastCLCS armed (gate dispatcher race-win)'); setTimeout(fastCLCS,100); }
