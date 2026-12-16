@@ -190,3 +190,16 @@ object BugsnagPerformCreateOnReceiveFingerprint : Fingerprint(
     returnType = "V",
     accessFlags = listOf(AccessFlags.PUBLIC)
 )
+
+// GMS credentials HiddenActivity fragment (zza.onCreate): CG tamper throw
+// RuntimeException(int) at dex line23 under the renamed package (~40s
+// after launch on TV, when the credentials flow starts). Fragment
+// lifecycle — cannot entry-stub (must call super.onCreate), so use the
+// guard/throw sweeps like other startup methods.
+object GmsZzaOnCreateFingerprint : Fingerprint(
+    definingClass = "Lcom/google/android/gms/common/api/internal/zza;",
+    name = "onCreate",
+    parameters = listOf("Landroid/os/Bundle;"),
+    returnType = "V",
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL)
+)

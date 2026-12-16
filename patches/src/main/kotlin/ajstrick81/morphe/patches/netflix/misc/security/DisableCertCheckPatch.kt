@@ -23,6 +23,7 @@ import ajstrick81.morphe.patches.netflix.nativehook.SetFocusOutEndInit1Fingerpri
 import ajstrick81.morphe.patches.netflix.nativehook.SetFocusOutEndInit2Fingerprint
 import ajstrick81.morphe.patches.netflix.nativehook.NetflixServiceTtsReceiverFingerprint
 import ajstrick81.morphe.patches.netflix.nativehook.BugsnagPerformCreateOnReceiveFingerprint
+import ajstrick81.morphe.patches.netflix.nativehook.GmsZzaOnCreateFingerprint
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.NarrowLiteralInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.OffsetInstruction
@@ -663,6 +664,60 @@ val disableCertCheckPatch = bytecodePatch(
                 method.addInstructions(0, "return-void")
                 println("disableCertCheckPatch: neutralized Bugsnag performCreate onReceive entry")
             }
+            // GmsZza.onCreate is handled by the class sweep below (entry
+            // stub). A separate fingerprint block used to sweep it first;
+            // two writers on the same MutableMethod lost the invoke-super
+            // (SuperNotCalledException on TV) — keep a single writer.
+            // Same trap family in every lifecycle method of the GMS
+            // credentials fragment class (onStart div-by-zero at dex690
+            // after onCreate was fixed). Guard neutralization (goto-to-
+            // fallthrough) breaks ART verification in some of these
+            // flattened methods (onResume VerifyError), so lifecycle
+            // overrides get an entry stub instead: call super.<m>(...) and
+            // return — the GMS callback registration this fragment does is
+            // irrelevant to recon. Non-lifecycle methods keep the sweeps.
+            mutableClassDefByOrNull("Lcom/google/android/gms/common/api/internal/zza;")
+                ?.methods?.forEach { method ->
+                    if (method.implementation == null) return@forEach
+                    val label = "GmsZza.${method.name}"
+                    val lifecycleNames = setOf(
+                        "onCreate", "onStart", "onResume", "onPause", "onStop",
+                        "onDestroy", "onLowMemory", "onAttach", "onDetach",
+                        "onActivityResult", "onActivityCreated",
+                        "onSaveInstanceState", "onRequestPermissionsResult",
+                    )
+                    if (method.name in lifecycleNames && method.returnType == "V") {
+                        val impl = method.implementation!!
+                        val p0 = impl.registerCount - method.parameterTypes.size - 1
+                        val sig = "${method.name}(${method.parameterTypes.joinToString("")})V"
+                        // invoke-super 35c encodes the first four registers in
+                        // nibbles (v0..v15 max); zza.onCreate has 31 registers
+                        // with this=v29/bundle=v30 — the assembler silently
+                        // drops both the 35c invoke-super and move-object
+                        // from those registers. invoke-super/range (3rc)
+                        // takes full 16-bit register numbers and the ART
+                        // verifier accepts the real param registers.
+                        val lastReg = p0 + method.parameterTypes.size
+                        val invokeSmali = if (lastReg <= 15) {
+                            val regs = (0..method.parameterTypes.size).joinToString(", ") { "v${p0 + it}" }
+                            "invoke-super {$regs}, Landroid/app/Fragment;->$sig"
+                        } else {
+                            "invoke-super/range {v$p0 .. v$lastReg}, Landroid/app/Fragment;->$sig"
+                        }
+                        method.addInstructions(
+                            0,
+                            "$invokeSmali\nreturn-void",
+                        )
+                        println("disableCertCheckPatch: entry-stubbed $label (super call + return)")
+                    } else {
+                        neutralizeGotoSkippedTraps(method, label)
+                        neutralizeOpaqueDivTraps(method, label)
+                        neutralizeEpilogueCrossingThrowGuards(method, label)
+                        if (method.returnType == "V") {
+                            neutralizeTamperThrow(method, label, required = false)
+                        }
+                    }
+                }
             SetFocusOutEndInit1Fingerprint.methodOrNull?.let { method ->
                 neutralizeTamperThrow(method, "SetFocusOutEnd.init1", required = false)
                 neutralizeOpaqueDivTraps(method, "SetFocusOutEnd.init1")
