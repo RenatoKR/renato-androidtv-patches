@@ -346,3 +346,31 @@ artifacts (dex dumps, logs recon24–37) live under the Hermes scratch dir.
   on the clone (user input). If the button appears but nothing skips,
   the module compiled before the patch — restart playback/app.
 - Commits: `ae6923c` (bundle reached), `8449664` (ASKIP seam).
+
+
+## Update 2026-12-16 (2) — still-watching seam + AutoSkip cache-neuter fix
+
+- **Still-watching seam located in the local heap dumps (seam4_* pulled from
+  `com.netflix.ninjz`):** the playmode redux slice (appboot module 229775) gates
+  the interrupter route (`/svod/playback/interrupter`) with
+  `autoPlayCount >= interruptionThreshold` (default 3 autoplayed episodes) **and**
+  `timeSinceInteraction > timeBasedThreshold` (default `54e5` ms = 90 min). The
+  selector is exported as `Cj` (`Te = Ae && Pe`). The JS is present in the normal
+  appboot source in memory, so no playback-only lazy chunk is required for the
+  gate itself.
+- **New opt-in patch `Skip Netflix Still Watching Prompt`**
+  (`EnableSkipStillWatchingPatch.kt`, flips `SW_ENABLED` in the bundled script):
+  killads.js `(SW)` block scans the rw ranges for `timeSinceInteraction>` and
+  regex-rewrites the time predicate's RHS `<param>.timeBasedThreshold` to `9e15`
+  (space-padded to the same length, verify-before-write), so the selector can
+  never become true and the prompt never opens.
+- **AutoSkip hardening:** the V8 script-cache neuter (`patchGibbonBootstrap`,
+  clear `V8ScriptCache` + `e.cache(1)`/`e.cache(100)`) was only armed when
+  `HH_ENABLED` — i.e. OFF in the AutoSkip build, so the heap source rewrite could
+  be bypassed by cached bytecode. It is now armed for `ASKIP_ENABLED`/`SW_ENABLED`
+  too. `GIBBON_VADDR_OFFS` now carries the 13.2.5 anchor vaddr `0x3c6bf8b` next
+  to the 13.2.2 one (`0x3c70f31`); the 64 MB fallback scan runs only once.
+- **Note:** recon builds 52/53 were installed without the AutoSkip patch
+  (`patch-29005aa/ab.log` only applied CertCheck/RASP/verbose/loader); the last
+  TV build that actually carried AutoSkip was 51. The shipped test build now
+  includes CertCheck + RASP + loader + AutoSkip + StillWatching.

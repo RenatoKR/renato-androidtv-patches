@@ -10,6 +10,7 @@
 //  (DAI) dynamic ad-insertion belt: applyDaiPrefetch returns content unchanged when ads present
 //  (MASTER) 13.0.1+ re-anchor: getAdMetadata -> empty ad-break list (if(0)+else b=[]); crash-free
 //  (B)   pause overlay: z() saga -> force f=e.displayAd to void 0 -> no ad opportunity
+//  (SW)  still-watching prompt: playmode time predicate timeSinceInteraction > timeBasedThreshold -> 9e15 (opt-in)
 //  (FP/GAID) privacy opt-ins (default OFF); (HH/MHU) household-prompt opt-in (default OFF)
 //  MONITOR (read-only): KILLMARK(__adkill)/rawRealPods = legacy manifest ad kills; rawDisplayAd =
 //  server pause ad delivered; BOOKMARK = distinct resume positions seen (resume/bookmark intact).
@@ -694,6 +695,58 @@ function fastASkip(){ if(!ASKIP_ENABLED)return; _fastASn++;
       if(askipDone&&!_askipLogged){ _askipLogged=true; L('fastASkip: auto-skip seam patched by pass '+_fastASn+' at +'+(Date.now()-_fcT0)+'ms'); }
       setTimeout(fastASkip, askipDone?8000:(_fastASn<60?1000:4000)); } },2);
 }
+// ---------- (SW) skip the "Are you still watching?" prompt (OPT-IN) ----------
+// Default OFF; the "Skip Netflix Still Watching Prompt" Morphe patch flips SW_ENABLED to true.
+// Seam (playmode redux slice, appboot JS module 229775 on 13.2.5):
+//   Ae=function(e){return e.autoPlayCount>=e.interruptionThreshold},
+//   Pe=function(e){return e.timeSinceInteraction>e.timeBasedThreshold},
+//   Te=o(function(e){return Ae(e)&&Pe(e)}),   // exported selector consumed by the interrupter route
+// The playmode interrupter ("Are you still watching?") opens when autoPlayCount >=
+// interruptionThreshold (default 3 episodes) AND timeSinceInteraction > timeBasedThreshold
+// (default 54e5 ms = 90 min without a user interaction). Rewrite the time predicate RHS
+// (`<param>.timeBasedThreshold` -> `9e15` padded to the same length) so it can never be
+// true; the selector stays false and the prompt never opens. Length-preserving,
+// verify-before-write, located at runtime by a regex over the stable redux field names
+// (minified locals rotate per build; the field names do not). Same in-memory source-edit
+// mechanism as ASKIP/HH.
+var SW_ENABLED=false;
+var swDone=false, _fastSWn=0, _swLogged=false;
+function swAt(a){
+  var BACK=160, FWD=260;
+  var start=a.sub(BACK);
+  var buf=null; try{ buf=start.readByteArray(BACK+FWD); }catch(e){ return; }
+  if(!buf) return;
+  var u8=new Uint8Array(buf), s='';
+  for(var i=0;i<u8.length;i++) s+=String.fromCharCode(u8[i]);
+  var re=/([A-Za-z_$][\w$]*)=function\(([A-Za-z_$][\w$]*)\)\{return \2\.timeSinceInteraction>\2\.timeBasedThreshold\}/g;
+  var m;
+  while((m=re.exec(s))){
+    var rhs=m[2]+'.timeBasedThreshold';
+    var idx=m.index+m[0].lastIndexOf(rhs);
+    var t=start.add(idx);
+    var cur=null; try{ cur=t.readCString(rhs.length); }catch(e){ continue; }
+    if(cur!==rhs) continue;
+    var repl='9e15'; while(repl.length<rhs.length) repl+=' ';
+    Memory.protect(t,rhs.length,'rw-');
+    t.writeByteArray(bytesOf(repl));
+    var rb=null; try{ rb=t.readCString(rhs.length); }catch(e){}
+    swDone=true;
+    L('PATCH SW: '+m[1]+' timeSinceInteraction > '+rhs+' -> 9e15 (still-watching prompt disabled) @'+t+' verify='+(rb===repl?'OK':'FAIL'));
+  }
+}
+function fastSW(){ if(!SW_ENABLED)return; _fastSWn++;
+  var rs=null; try{ rs=rwRanges(); }catch(e){}
+  if(!rs){ setTimeout(fastSW,2000); return; }
+  var list=[];
+  for(var i=0;i<rs.length;i++) if(rs[i].size>=32768) list.push(rs[i]);
+  list.sort(function(x,y){ return y.size-x.size; });
+  if(!list.length){ setTimeout(fastSW,2000); return; }
+  var left=list.length, p=pat('timeSinceInteraction>');
+  for(var k=0;k<list.length;k++) aScanRange(list[k],p,function(a){ swAt(a); },
+    function(){ if(--left===0){
+      if(swDone&&!_swLogged){ _swLogged=true; L('fastSW: still-watching seam patched by pass '+_fastSWn+' at +'+(Date.now()-_fcT0)+'ms'); }
+      setTimeout(fastSW, swDone?8000:(_fastSWn<60?1000:4000)); } },2);
+}
 // ---------- (HH) household / "traveling" misdetection + ownership prompt suppression (OPT-IN) ----------
 // Default OFF; the "Suppress Household Prompt" Morphe patch flips HH_ENABLED to true.
 // The account-sharing redux-saga stores the server's misdetection challenge, then dispatches
@@ -964,8 +1017,8 @@ var GIBBON_ANCHOR = 'nrdp$1.script.addEventListener("script",(e=>{0!==e.version&
 var GIBBON_REPL   = 'nrdp$1.script.clearScriptCache()/*' + '*'.repeat(50) + '*/';
 var GIBBON_CACHE100_ANCHOR = 'e.cache(100)';
 var GIBBON_CACHE100_REPL   = 'void 0/*..*/';
-var GIBBON_VADDR_OFF = 0x3c70f31;
-var _gbDone = false, _gbPass = 0;
+var GIBBON_VADDR_OFFS = [0x3c6bf8b, 0x3c70f31];  // libgibbon.so bootstrap-anchor vaddr: 13.2.5 (29003/29004/29005) / 13.2.2 (27250)
+var _gbDone = false, _gbPass = 0, _gbScanned = false;
 
 function patchGibbonBootstrap() {
   if (_gbDone) return;
@@ -975,17 +1028,20 @@ function patchGibbonBootstrap() {
     if (_gbPass < 300) setTimeout(patchGibbonBootstrap, 20);
     return;
   }
-  // Try fast O(1) path at known virtual address offset first (13.2.2 27250)
-  var target = mod.base.add(GIBBON_VADDR_OFF);
-  var found = false;
-  try {
-    if (target.readCString(GIBBON_ANCHOR.length) === GIBBON_ANCHOR) {
-      found = true;
-    }
-  } catch (e) {}
+  // Try fast O(1) paths at known virtual address offsets first
+  var target = null, found = false;
+  for (var ci = 0; ci < GIBBON_VADDR_OFFS.length; ci++) {
+    var cand = mod.base.add(GIBBON_VADDR_OFFS[ci]);
+    try {
+      if (cand.readCString(GIBBON_ANCHOR.length) === GIBBON_ANCHOR) {
+        target = cand; found = true; break;
+      }
+    } catch (e) {}
+  }
 
-  // Fallback scan if offset drifted
-  if (!found) {
+  // Fallback scan if offset drifted — module is ~64 MB, so scan ONCE
+  if (!found && !_gbScanned) {
+    _gbScanned = true;
     try {
       var hits = safeScanSync(mod.base, mod.size, pat(GIBBON_ANCHOR.slice(0, 36)));
       for (var i = 0; i < hits.length; i++) {
@@ -1323,6 +1379,7 @@ if(REARM_ENABLED){ L('wakeWatch armed (#370: re-apply the ad kill if Netflix reb
 if(HH_ENABLED){ L('fastHH armed (household prompt suppression, early race-win scanner)'); setTimeout(fastHH,200);
 }
 if(ASKIP_ENABLED){ L('fastASkip armed (auto-skip intro/recap/credits)'); setTimeout(fastASkip,200); }
+if(SW_ENABLED){ L('fastSW armed (skip still-watching prompt)'); setTimeout(fastSW, 200); }
 if(CLCS_PROBE_ENABLED){ L('clcsProbe armed (DEV recon: locate runtime CLCS interstitial consumer — Nikflix seam)'); setTimeout(clcsProbe,200); }
-if(HH_ENABLED){ L('patchGibbonBootstrap armed (V8ScriptCache auto-clear & neuter)'); setTimeout(patchGibbonBootstrap, 10); }
+if(HH_ENABLED||ASKIP_ENABLED||SW_ENABLED){ L('patchGibbonBootstrap armed (V8ScriptCache auto-clear & neuter)'); setTimeout(patchGibbonBootstrap, 10); }
 if(HH_ENABLED){ L('fastCLCS armed (gate dispatcher race-win)'); setTimeout(fastCLCS,100); }
