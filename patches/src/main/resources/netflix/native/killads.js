@@ -1381,5 +1381,8 @@ if(HH_ENABLED){ L('fastHH armed (household prompt suppression, early race-win sc
 if(ASKIP_ENABLED){ L('fastASkip armed (auto-skip intro/recap/credits)'); setTimeout(fastASkip,200); }
 if(SW_ENABLED){ L('fastSW armed (skip still-watching prompt)'); setTimeout(fastSW, 200); }
 if(CLCS_PROBE_ENABLED){ L('clcsProbe armed (DEV recon: locate runtime CLCS interstitial consumer — Nikflix seam)'); setTimeout(clcsProbe,200); }
-if(HH_ENABLED||ASKIP_ENABLED||SW_ENABLED){ L('patchGibbonBootstrap armed (V8ScriptCache auto-clear & neuter)'); setTimeout(patchGibbonBootstrap, 10); }
+// HH-only: clearScriptCache()/cache(100) neuter breaks the appboot async route-chunk
+// loads on 13.2.5 (playback entry fails with RenderingException tvq-rnd-100). The
+// ASKIP/SW heap-source rewrites work without it (V8 script cache is off/empty here).
+if(HH_ENABLED){ L('patchGibbonBootstrap armed (V8ScriptCache auto-clear & neuter)'); setTimeout(patchGibbonBootstrap, 10); }
 if(HH_ENABLED){ L('fastCLCS armed (gate dispatcher race-win)'); setTimeout(fastCLCS,100); }

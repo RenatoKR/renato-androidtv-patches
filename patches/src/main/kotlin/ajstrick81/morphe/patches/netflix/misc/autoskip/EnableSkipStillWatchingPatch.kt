@@ -28,10 +28,10 @@ import ajstrick81.morphe.patches.netflix.shared.Constants
 // SuppressHouseholdPromptPatch (HH_ENABLED) and EnableAutoSkipPatch (ASKIP_ENABLED).
 //
 // HONEST SCOPE: client-side only. It suppresses the on-screen prompt; playback keeps
-// running as it would if the user pressed "Continue watching". The gadget's
-// GIBBON bootstrap cache-neuter is armed together with SW so the patched source is
-// compiled (not served from the V8 script cache). Self-reports via the KILL log
-// (PATCH SW / fastSW armed).
+// running as it would if the user pressed "Continue watching". Self-reports via the
+// KILL log (PATCH SW / fastSW armed). NOTE: the GIBBON clearScriptCache neuter stays
+// HH-only — on 13.2.5 clearing the script cache breaks appboot async route-chunk loads
+// when entering playback (RenderingException tvq-rnd-100).
 // ─────────────────────────────────────────────────────────────────────────────
 @Suppress("unused")
 val enableSkipStillWatchingPatch = resourcePatch(

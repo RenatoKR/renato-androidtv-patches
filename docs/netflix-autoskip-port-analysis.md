@@ -364,12 +364,14 @@ artifacts (dex dumps, logs recon24–37) live under the Hermes scratch dir.
   regex-rewrites the time predicate's RHS `<param>.timeBasedThreshold` to `9e15`
   (space-padded to the same length, verify-before-write), so the selector can
   never become true and the prompt never opens.
-- **AutoSkip hardening:** the V8 script-cache neuter (`patchGibbonBootstrap`,
-  clear `V8ScriptCache` + `e.cache(1)`/`e.cache(100)`) was only armed when
-  `HH_ENABLED` — i.e. OFF in the AutoSkip build, so the heap source rewrite could
-  be bypassed by cached bytecode. It is now armed for `ASKIP_ENABLED`/`SW_ENABLED`
-  too. `GIBBON_VADDR_OFFS` now carries the 13.2.5 anchor vaddr `0x3c6bf8b` next
-  to the 13.2.2 one (`0x3c70f31`); the 64 MB fallback scan runs only once.
+- **AutoSkip hardening:** `GIBBON_VADDR_OFFS` now carries the 13.2.5 anchor vaddr
+  `0x3c6bf8b` next to the 13.2.2 one (`0x3c70f31`); the 64 MB fallback scan runs
+  only once. NOTE: the V8 script-cache neuter (`patchGibbonBootstrap`, clear
+  `V8ScriptCache` + `e.cache(1)`/`e.cache(100)`) stays **HH-only** — arming it for
+  ASKIP/SW made 13.2.5 enter the error screen `tvq-rnd-100` ("A Netflix encontrou
+  um erro. Tentaremos novamente em 20 segundos") on playback, because clearing the
+  script cache breaks the appboot async route-chunk loads (RenderingException).
+  With the cache off/empty on this TV the heap-source rewrite works without it.
 - **Note:** recon builds 52/53 were installed without the AutoSkip patch
   (`patch-29005aa/ab.log` only applied CertCheck/RASP/verbose/loader); the last
   TV build that actually carried AutoSkip was 51. The shipped test build now
