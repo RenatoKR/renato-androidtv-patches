@@ -1,5 +1,5 @@
 {
-  "version": "1.1.2",
+  "version": "1.1.3",
   "appNames": {
     "bbc.iplayer.android": "BBC iPlayer (Android TV)",
     "com.discovery.dplay": "discovery+ Android TV",
@@ -758,7 +758,7 @@
     },
     {
       "name": "Enable Netflix AutoSkip",
-      "description": "Automatically skips Netflix intro / recap / credits segments on TV by invoking the skip button's own submit handler when the skip window opens, instead of waiting for a remote press. Opt-in; requires the Gadget/ad-kill bundle (loader).",
+      "description": "Automatically skips Netflix intro / recap / credits segments on TV by running the skip button's own submit action (seek + exit controls) when the skip window opens, instead of waiting for a remote press. Opt-in; requires the Gadget/ad-kill bundle (loader).",
       "use": false,
       "dependencies": [
         "ResourcePatch"

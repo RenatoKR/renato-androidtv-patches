@@ -1,3 +1,10 @@
+## [1.1.3](https://github.com/RenatoKR/renato-androidtv-patches/compare/v1.1.2...v1.1.3) (2026-12-16)
+
+
+### Bug Fixes
+
+* **netflix-autoskip:** run skip handler inline to fix ReferenceError (tvq-rnd-100) ([4758392](https://github.com/RenatoKR/renato-androidtv-patches/commit/47583928f790f2fd314e523d75ed68e0f9d8dae1))
+
 ## [1.1.2](https://github.com/RenatoKR/renato-androidtv-patches/compare/v1.1.1...v1.1.2) (2026-12-16)
 
 
