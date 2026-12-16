@@ -1,3 +1,10 @@
+## [1.1.1](https://github.com/RenatoKR/renato-androidtv-patches/compare/v1.1.0...v1.1.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* **netflix:** keep GIBBON script-cache neuter HH-only — it broke 13.2.5 playback (tvq-rnd-100) ([51f38e4](https://github.com/RenatoKR/renato-androidtv-patches/commit/51f38e419b76a2115e57a98f9a33d5b3d60aa04c))
+
 # [1.1.0](https://github.com/RenatoKR/renato-androidtv-patches/compare/v1.0.0...v1.1.0) (2026-12-16)
 
 
