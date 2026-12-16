@@ -320,3 +320,29 @@ seam-lock skip markers, then implement the `AUTOSKIP` flag kill in
 clarify prompt for this authorization timed out unanswered (2026-12-14);
 no TV modification has been made. Emulator AVDs/SDK and scratch recon
 artifacts (dex dumps, logs recon24–37) live under the Hermes scratch dir.
+
+## Update 2026-12-16 — bundle gate solved; ASKIP seam patched on TV
+
+- **Bundle gate (the long block) solved by copying the template:**
+  the renamed clone (`com.netflix.ninjz`, same length 17) now adds
+  `<queries><package android:name="com.netflix.ninja"/></queries>`
+  (from ajstrick81's `CloneAppPatch`). The native signature check reads
+  the genuine stock signature cross-package, `CERTIFICATE_TAMPER`
+  disappears, and the server delivers the Gibbon appboot bundle —
+  `skipIntro`/`postplay`/`appboot` markers measured in heap on the TV.
+  Earlier conclusion "bundle gate is package-based" is superseded:
+  the gate is the cross-package signature visibility.
+- **GMS credentials fragment traps** (`zza` lifecycle): entry-stubbed
+  with `invoke-super/range` to `android.app.Fragment` + `return-void`
+  (35c nibble registers silently drop high regs; bare `return-void`
+  trips `SuperNotCalledException`; guard gotos broke verification).
+- **AutoSkip seam implemented** (`Enable Netflix AutoSkip` patch +
+  `ASKIP_ENABLED` block in `killads.js`, copied HH pattern): async
+  heap scan anchored on `playmode_skip_intro`; regex rewrites the
+  skip-button focus effect call (`X((0,d.a.YR)({path:W}))`) to the
+  button's own submit handler (`Re()`), length-padding with spaces.
+  On-device log: `PATCH ASKIP ... @0x3da38c31` at +35.7 s (pass 2).
+- **Pending:** visual confirmation needs a logged-in playback session
+  on the clone (user input). If the button appears but nothing skips,
+  the module compiled before the patch — restart playback/app.
+- Commits: `ae6923c` (bundle reached), `8449664` (ASKIP seam).
