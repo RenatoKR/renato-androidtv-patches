@@ -648,16 +648,16 @@ function patchGAID(rs){ if(gaidDone||!GAID_ENABLED)return; if(GAID_NEW.length!==
 }
 // ---------- (ASKIP) auto-skip intro/recap/credits (OPT-IN) ----------
 // Default OFF; the "Enable Netflix AutoSkip" Morphe patch flips ASKIP_ENABLED to true.
-// Seam (appboot module 501593, skip-credits button component): an effect
-//   (0,r.Nf)(function(){me&& (Le===ENTERING||Le===ENTERED ? X(focus(SKIP_CREDITS)) : X(focus(PLAYBACK)))},[Le,X,me,W])
-// focuses the skip button when the skip window opens. The button's submit handler
-// (onSubmit:Re) seeks via the 58450 handler (jumpToAtMostTime(skipToTime)). We rewrite
-// the focus call in that effect to invoke the submit handler directly — length-preserving
-// (identifier + "()" padded with spaces), located at runtime by regex so minified local
-// aliases may rotate freely. Anchor: the module's "playmode_skip_intro" string property.
-// After the seek, the component's own guard (ye: ue.skipToTime===he.current) hides the
-// button, so the effect self-limits. Same in-memory source-edit mechanism as HH above
-// (Hermes lazy-compiles function source from the retained heap copy).
+// Seam (appboot module 501593, skip-credits button component): an effect focuses
+// the skip button when the skip window opens. The button's submit handler
+// (onSubmit:Re) seeks via the 58450 handler (jumpToAtMostTime(skipToTime)).
+// 2026-12-16 fix: calling Re() synchronously from the focus effect (and dropping
+// the focus action) made 13.2.5 throw RenderingException (tvq-rnd-100) exactly
+// when the skip button appeared. Rewrite the effect to KEEP the stock focus
+// dispatch and, once the button transition reaches ENTERED, call the submit
+// handler after a short delay (button focused + settled = same path as a remote
+// press). Length-preserving; verify-before-write; identifiers captured from the
+// matched source so minified locals may rotate per build.
 var ASKIP_ENABLED=false;
 var askipDone=false, _fastASn=0, _askipLogged=false;
 function askipAt(a){
@@ -667,20 +667,26 @@ function askipAt(a){
   if(!buf) return;
   var u8=new Uint8Array(buf), s='';
   for(var i=0;i<u8.length;i++) s+=String.fromCharCode(u8[i]);
-  var m=s.match(/(\w+)===\w+\.a\.wL\.ENTERING\|\|\1===\w+\.a\.wL\.ENTERED\?(\w+\(\(0,\w+\.a\.YR\)\(\{path:\w+\}\)\))/);
-  if(!m) return;
-  var im=s.match(/onSubmit:([A-Za-z_$][\w$]*)/);
-  if(!im) return;
-  var seg=m[2];
-  var t=start.add(m.index+(m[0].length-seg.length));
-  var cur=null; try{ cur=t.readCString(seg.length); }catch(e){}
-  if(cur!==seg) return;
-  var repl=im[1]+'()';
-  while(repl.length<seg.length) repl+=' ';
-  Memory.protect(t,seg.length,'rw-');
-  t.writeByteArray(bytesOf(repl));
-  askipDone=true;
-  L('PATCH ASKIP: skip focus effect '+seg+' -> '+im[1]+'() (auto-skip) @'+t);
+  var re=/function\(\)\{(\w+)&&\((\w+)===(\w+)\.a\.wL\.ENTERING\|\|\2===\3\.a\.wL\.ENTERED\?(\w+\(\(0,\w+\.a\.YR\)\(\{path:\w+\}\)\)):(\w+\(\(0,\w+\.a\.YR\)\(\{path:[\w$.]+\}\)\))\)\}/g;
+  var m;
+  while((m=re.exec(s))){
+    var M=m[1], Le=m[2], E=m[3], seg=m[4], seg2=m[5];
+    var im=s.match(/onSubmit:([A-Za-z_$][\w$]*)/);
+    if(!im) continue;
+    var fn=im[1];
+    var orig=m[0];
+    var repl='function(){'+M+'&&('+Le+'==='+E+'.a.wL.ENTERED?('+seg+',setTimeout('+fn+',300)):'+seg2+')}';
+    if(repl.length>orig.length) continue;
+    if(repl.length<orig.length){ var pd=''; for(var q=0;q<orig.length-repl.length;q++) pd+=' '; repl=repl.slice(0,-1)+pd+'}'; }
+    var t=start.add(m.index);
+    var cur=null; try{ cur=t.readCString(orig.length); }catch(e){ continue; }
+    if(cur!==orig) continue;
+    Memory.protect(t,orig.length,'rw-');
+    t.writeByteArray(bytesOf(repl));
+    var rb=null; try{ rb=t.readCString(orig.length); }catch(e){}
+    askipDone=true;
+    L('PATCH ASKIP: skip-button effect -> focus kept, submit '+fn+'() 300ms after ENTERED verify='+(rb===repl?'OK':'FAIL')+' @'+t);
+  }
 }
 function fastASkip(){ if(!ASKIP_ENABLED)return; _fastASn++;
   var rs=null; try{ rs=rwRanges(); }catch(e){}
